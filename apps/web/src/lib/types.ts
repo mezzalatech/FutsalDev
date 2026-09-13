@@ -16,11 +16,14 @@ export interface MasterAgeCategory {
   teamCount?: number;
   competitionCount?: number;
   createdAt?: string;
+}
+
 export interface MasterCoachLicense {
   id: string;
   code: string;
   name: string;
   issuingOrganization: string;
+  organization?: string;
   levelGrade?: string | null;
   description?: string | null;
   isActive: boolean;
@@ -73,14 +76,17 @@ export interface TeamOfficial {
   fullName: string;
   role: OfficialRole | string;
   nik?: string;
+  identityNumber?: string;
   phone?: string;
   email?: string;
   license?: string;
   photoUrl?: string;
   documentDriveUrl?: string;
-  verificationStatus: "PENDING" | "APPROVED" | "REJECTED";
+  verificationStatus: "PENDING" | "APPROVED" | "REJECTED" | "VERIFIED";
   verificationNotes?: string;
+  notes?: string;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 
@@ -163,7 +169,7 @@ export interface Match {
   matchDate: string;
   venue: string;
   groupName: string;
-  status: "SCHEDULED" | "LIVE" | "FT" | "POSTPONED";
+  status: "SCHEDULED" | "LIVE" | "FT" | "POSTPONED" | "COMPLETED";
   currentMinute?: number;
   events?: MatchEvent[];
 }
@@ -237,9 +243,9 @@ export interface TopScorer {
 
 export interface DSPPlayer {
   playerId: string;
-  jerseyNumber: number;
+  jerseyNumber?: number;
   fullName: string;
-  position: "GK" | "ANCHOR" | "FLANK" | "PIVOT";
+  position?: "GK" | "ANCHOR" | "FLANK" | "PIVOT" | string;
   status: "P" | "S" | "N" | "A"; // P=Starting 5, S=Sub, N=Non-Playing, A=Absent
   isCaptain?: boolean;
   isGk?: boolean;

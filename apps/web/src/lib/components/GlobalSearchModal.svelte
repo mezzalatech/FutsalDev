@@ -14,7 +14,7 @@
     ? $playersStore.filter(p => 
         p.fullName.toLowerCase().includes(query.toLowerCase()) ||
         (p.teamName || "").toLowerCase().includes(query.toLowerCase()) ||
-        p.position.toLowerCase().includes(query.toLowerCase())
+        (p.position ? p.position.toLowerCase().includes(query.toLowerCase()) : false)
       )
     : [];
 

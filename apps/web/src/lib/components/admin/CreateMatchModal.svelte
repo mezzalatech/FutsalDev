@@ -19,19 +19,23 @@
   });
 
   // Dynamic Venues from venuesStore + competitions + matches
-  $: dbVenueList = $venuesStore.length > 0 ? $venuesStore : [];
+  $: dbVenueList = ($venuesStore && $venuesStore.length > 0) ? $venuesStore : [];
   $: dbVenueNames = Array.from(new Set([
     ...dbVenueList.map(v => `${v.name} (${v.city})`),
-    ...$competitionsStore.map(c => c.venue).filter(Boolean),
-    ...$matchesStore.map(m => m.venue).filter(Boolean)
+    ...($competitionsStore || []).map(c => c.venue).filter(Boolean),
+    ...($matchesStore || []).map(m => m.venue).filter(Boolean)
   ])).sort();
 
-  let selectedVenueId = dbVenueList[0]?.id || "";
-  $: selectedVenueObj = dbVenueList.find(v => v.id === selectedVenueId) || dbVenueList[0] || null;
-
-  let venue = selectedCompetition?.venue ? (selectedCompetition.venue.includes("Lap") ? selectedCompetition.venue : `${selectedCompetition.venue} - Lapangan 1`) : (selectedVenueObj ? `${selectedVenueObj.name} - ${selectedVenueObj.pitchNames?.[0] || 'Lapangan 1'}` : "GOR Sadurengas Tana Paser - Lapangan 1");
+  let venue = selectedCompetition?.venue 
+    ? (selectedCompetition.venue.includes("Lap") ? selectedCompetition.venue : `${selectedCompetition.venue} - Lapangan 1`) 
+    : ($venuesStore && $venuesStore[0] ? `${$venuesStore[0].name} - ${$venuesStore[0].pitchNames?.[0] || 'Lapangan 1'}` : "GOR Sadurengas Tana Paser - Lapangan 1");
   let isCustomVenue = false;
   let customVenueInput = "";
+
+  $: if (!venue && $venuesStore && $venuesStore.length > 0) {
+    const v = $venuesStore[0];
+    venue = `${v.name} - ${v.pitchNames?.[0] || 'Lapangan 1'}`;
+  }
 
   // Dynamic Phase / Group / Babak based on Competition Format
   function getPhaseOptions(comp: Competition | null): string[] {

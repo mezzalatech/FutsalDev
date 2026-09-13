@@ -7,7 +7,6 @@
   import MatchReportModal from "$lib/components/admin/MatchReportModal.svelte";
 
   export let data: any = undefined;
-  export let params: any = undefined;
 
   let showCreateModal = false;
   let editingMatch: Match | null = null;

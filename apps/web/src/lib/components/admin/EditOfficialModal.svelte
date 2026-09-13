@@ -13,7 +13,7 @@
   let license = official.license || "Lisensi Level 1 AFC / Nasional";
   let photoUrl = official.photoUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400";
   let documentDriveUrl = official.documentDriveUrl || "";
-  let verificationStatus: "PENDING" | "VERIFIED" | "REJECTED" = official.verificationStatus || "VERIFIED";
+  let verificationStatus: "PENDING" | "APPROVED" | "VERIFIED" | "REJECTED" = (official.verificationStatus as any) || "VERIFIED";
   let notes = official.notes || "";
   let isSubmitting = false;
   let errorMessage = "";
