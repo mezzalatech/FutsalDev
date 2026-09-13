@@ -12,9 +12,14 @@
 
   let selectedKtaPlayer: Player | null = null;
   let selectedDspMatch: Match | null = null;
+  let selectedDspSide: "teamA" | "teamB" = "teamA";
   let showLogoModal = false;
+  let selectedAcademyId = "";
 
-  $: currentAcademy = ($authStore?.academyId ? $academiesStore.find(a => a.id === $authStore.academyId) : null)
+  $: isSuperAdmin = $authStore?.role === "SUPERADMIN" || $authStore?.role === "OPERATOR";
+
+  $: currentAcademy = (selectedAcademyId ? $academiesStore.find(a => a.id === selectedAcademyId) : null)
+    || ($authStore?.academyId ? $academiesStore.find(a => a.id === $authStore.academyId) : null)
     || ($authStore?.academyName ? $academiesStore.find(a => a.name.toLowerCase().includes($authStore.academyName!.toLowerCase())) : null)
     || $academiesStore.find(a => a.name.includes("TPFA"))
     || $academiesStore[0];
@@ -149,6 +154,36 @@
 </svelte:head>
 
 <div class="space-y-8">
+  <!-- Superadmin Switcher Banner -->
+  {#if isSuperAdmin}
+    <div class="p-4 rounded-2xl bg-brand-500/10 border border-brand-400/30 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 shadow-lg">
+      <div class="flex items-center space-x-2.5">
+        <span class="w-8 h-8 rounded-xl bg-brand-500/20 text-brand-300 font-bold flex items-center justify-center text-sm border border-brand-400/30">
+          🛡️
+        </span>
+        <div>
+          <div class="text-xs font-bold text-white flex items-center space-x-2">
+            <span>Akses Penuh Super Admin & Panitia</span>
+            <span class="px-2 py-0.2 bg-brand-500/20 text-brand-300 text-[10px] rounded border border-brand-400/30 font-mono">ALL ACCESS</span>
+          </div>
+          <p class="text-[11px] text-teal-200/60">Anda dapat beralih ke klub manapun untuk memverifikasi dan menginputkan DSP resmi liga</p>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-2 w-full sm:w-auto">
+        <span class="text-xs text-teal-300/80 font-semibold whitespace-nowrap">Pilih Klub:</span>
+        <select 
+          bind:value={selectedAcademyId}
+          class="bg-navy-900 border border-brand-500/40 rounded-xl px-3 py-1.5 text-xs text-brand-300 font-bold focus:outline-none focus:border-brand-400 w-full sm:w-64"
+        >
+          {#each $academiesStore as acad}
+            <option value={acad.id}>{acad.name} ({acad.city})</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+  {/if}
+
   <!-- Manager Banner -->
   <div class="glass-panel p-6 sm:p-8 rounded-3xl border border-brand-500/25 shadow-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
     <div class="flex items-center space-x-4">
@@ -282,12 +317,31 @@
               </span>
             </div>
 
-            <button 
-              on:click={() => selectedDspMatch = match}
-              class="w-full py-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 hover:to-brand-300 text-navy-950 font-black text-xs transition shadow-md flex items-center justify-center space-x-1.5"
-            >
-              <span>📝 {hasDSP ? 'Lihat / Ubah DSP Tim' : 'Input DSP Pertandingan Ini'} ({sideInfo.teamSide === 'teamA' ? 'Tuan Rumah' : 'Tim Tamu'})</span>
-            </button>
+            {#if isSuperAdmin}
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button 
+                  on:click={() => { selectedDspMatch = match; selectedDspSide = 'teamA'; }}
+                  class="py-2 px-1 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 text-navy-950 font-black text-xs transition shadow-md truncate text-center"
+                  title="Input DSP untuk {match.homeTeam.name}"
+                >
+                  📝 DSP Tuan Rumah
+                </button>
+                <button 
+                  on:click={() => { selectedDspMatch = match; selectedDspSide = 'teamB'; }}
+                  class="py-2 px-1 rounded-xl bg-gradient-to-r from-teal-500 to-teal-400 hover:from-teal-300 text-navy-950 font-black text-xs transition shadow-md truncate text-center"
+                  title="Input DSP untuk {match.awayTeam.name}"
+                >
+                  📝 DSP Tim Tamu
+                </button>
+              </div>
+            {:else}
+              <button 
+                on:click={() => { selectedDspMatch = match; selectedDspSide = sideInfo.teamSide; }}
+                class="w-full py-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 hover:to-brand-300 text-navy-950 font-black text-xs transition shadow-md flex items-center justify-center space-x-1.5"
+              >
+                <span>📝 {hasDSP ? 'Lihat / Ubah DSP Tim' : 'Input DSP Pertandingan Ini'} ({sideInfo.teamSide === 'teamA' ? 'Tuan Rumah' : 'Tim Tamu'})</span>
+              </button>
+            {/if}
           </div>
         {/each}
       </div>
@@ -512,12 +566,18 @@
 
   {#if selectedDspMatch}
     {@const sideInfo = getMatchTeamSide(selectedDspMatch)}
+    {@const activeSide = isSuperAdmin ? selectedDspSide : sideInfo.teamSide}
+    {@const activeTeamName = activeSide === "teamA" ? selectedDspMatch.homeTeam.name : selectedDspMatch.awayTeam.name}
+    {@const activeTeamId = activeSide === "teamA" ? selectedDspMatch.homeTeam.id : selectedDspMatch.awayTeam.id}
+    {@const activeAcademy = isSuperAdmin 
+      ? ($academiesStore.find(a => activeTeamName.toLowerCase().includes(a.name.toLowerCase()) || a.id === activeTeamId) || currentAcademy)
+      : currentAcademy}
     <MatchDspSubmissionModal 
       match={selectedDspMatch} 
-      teamSide={sideInfo.teamSide} 
-      currentTeamName={sideInfo.teamName}
-      currentTeamId={sideInfo.teamId}
-      academy={currentAcademy}
+      teamSide={activeSide} 
+      currentTeamName={activeTeamName}
+      currentTeamId={activeTeamId}
+      academy={activeAcademy}
       onClose={() => selectedDspMatch = null} 
     />
   {/if}

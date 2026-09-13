@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { matchesStore, competitionsStore, teamsStore, playersStore } from "$lib/stores/futsal";
+  import { matchesStore, competitionsStore, teamsStore, playersStore, academiesStore } from "$lib/stores/futsal";
   import type { Match } from "$lib/types";
   import CreateMatchModal from "$lib/components/admin/CreateMatchModal.svelte";
   import EditMatchModal from "$lib/components/admin/EditMatchModal.svelte";
   import DeleteMatchModal from "$lib/components/admin/DeleteMatchModal.svelte";
   import MatchReportModal from "$lib/components/admin/MatchReportModal.svelte";
+  import MatchDspSubmissionModal from "$lib/components/manager/MatchDspSubmissionModal.svelte";
 
   export let data: any = undefined;
 
@@ -12,6 +13,9 @@
   let editingMatch: Match | null = null;
   let deletingMatch: Match | null = null;
   let reportingMatch: Match | null = null;
+  let dspPromptMatch: Match | null = null;
+  let activeDspMatch: Match | null = null;
+  let activeDspSide: "teamA" | "teamB" = "teamA";
 
   // Filters
   let selectedCompetition = "ALL";
@@ -330,6 +334,15 @@
               <td class="py-3.5 px-4 text-right">
                 <div class="flex items-center justify-end space-x-1.5">
                   
+                  <!-- Input DSP Button (Superadmin / Panpel) -->
+                  <button 
+                    on:click={() => dspPromptMatch = match}
+                    class="p-1.5 rounded-lg bg-brand-500/20 hover:bg-brand-500/35 text-brand-300 border border-brand-400/40 transition text-xs font-bold"
+                    title="Input / Kelola DSP Pertandingan (Home & Away)"
+                  >
+                    📝
+                  </button>
+
                   <!-- Print DSP Button -->
                   <button 
                     on:click={() => reportingMatch = match}
@@ -450,6 +463,81 @@
   <!-- Match Report / DSP Modal -->
   {#if reportingMatch}
     <MatchReportModal match={reportingMatch} onClose={() => reportingMatch = null} />
+  {/if}
+
+  <!-- Superadmin Prompt: Pilih Tim DSP (Home vs Away) -->
+  {#if dspPromptMatch}
+    <div class="fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="glass-panel max-w-md w-full rounded-3xl p-6 border border-brand-500/30 shadow-2xl space-y-4 text-center">
+        <div class="flex justify-between items-center pb-2 border-b border-brand-500/15">
+          <span class="text-xs font-bold text-brand-300 uppercase tracking-wider">📝 Kelola DSP (Akses Superadmin)</span>
+          <button on:click={() => dspPromptMatch = null} class="text-teal-300/60 hover:text-white font-bold text-sm">✕</button>
+        </div>
+
+        <div>
+          <h3 class="text-base font-bold text-white font-heading">{dspPromptMatch.competitionTitle}</h3>
+          <p class="text-xs text-teal-200/60 mt-1">Pilih tim yang ingin Anda inputkan atau perbarui formulir DSP (Daftar Susunan Pemain):</p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 pt-2">
+          <button 
+            on:click={() => {
+              activeDspMatch = dspPromptMatch;
+              activeDspSide = "teamA";
+              dspPromptMatch = null;
+            }}
+            class="p-3.5 rounded-2xl bg-navy-900/90 hover:bg-brand-500/20 border border-brand-500/30 text-left transition flex items-center justify-between group"
+          >
+            <div>
+              <div class="text-[10px] text-teal-300/70 font-mono uppercase">Tuan Rumah (Home)</div>
+              <div class="font-bold text-white text-sm group-hover:text-brand-300 transition">{dspPromptMatch.homeTeam.name}</div>
+            </div>
+            <span class="px-3 py-1.5 rounded-xl bg-brand-500/20 text-brand-300 text-xs font-bold border border-brand-400/30 group-hover:bg-brand-500 group-hover:text-navy-950 transition">
+              Input DSP &rarr;
+            </span>
+          </button>
+
+          <button 
+            on:click={() => {
+              activeDspMatch = dspPromptMatch;
+              activeDspSide = "teamB";
+              dspPromptMatch = null;
+            }}
+            class="p-3.5 rounded-2xl bg-navy-900/90 hover:bg-brand-500/20 border border-brand-500/30 text-left transition flex items-center justify-between group"
+          >
+            <div>
+              <div class="text-[10px] text-teal-300/70 font-mono uppercase">Tim Tamu (Away)</div>
+              <div class="font-bold text-white text-sm group-hover:text-brand-300 transition">{dspPromptMatch.awayTeam.name}</div>
+            </div>
+            <span class="px-3 py-1.5 rounded-xl bg-brand-500/20 text-brand-300 text-xs font-bold border border-brand-400/30 group-hover:bg-brand-500 group-hover:text-navy-950 transition">
+              Input DSP &rarr;
+            </span>
+          </button>
+        </div>
+
+        <button 
+          on:click={() => dspPromptMatch = null}
+          class="w-full py-2 rounded-xl bg-navy-950 hover:bg-navy-900 text-teal-300/70 hover:text-white text-xs font-medium border border-brand-500/20 transition"
+        >
+          Batal
+        </button>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Active DSP Modal Submission -->
+  {#if activeDspMatch}
+    <MatchDspSubmissionModal
+      match={activeDspMatch}
+      teamSide={activeDspSide}
+      currentTeamName={activeDspSide === "teamA" ? activeDspMatch.homeTeam.name : activeDspMatch.awayTeam.name}
+      currentTeamId={activeDspSide === "teamA" ? activeDspMatch.homeTeam.id : activeDspMatch.awayTeam.id}
+      academy={$academiesStore.find(a => 
+        (activeDspSide === "teamA" ? activeDspMatch?.homeTeam.name : activeDspMatch?.awayTeam.name)?.toLowerCase().includes(a.name.toLowerCase()) ||
+        a.id === (activeDspSide === "teamA" ? activeDspMatch?.homeTeam.id : activeDspMatch?.awayTeam.id)
+      ) || null}
+      onClose={() => { activeDspMatch = null; dspPromptMatch = null; }}
+    />
   {/if}
 
 </div>

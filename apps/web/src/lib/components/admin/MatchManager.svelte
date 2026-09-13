@@ -1,14 +1,16 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import type { Match, DSPPlayer } from "../../types";
-  import { adjustLiveScore, addMatchGoalEvent, setMatchStatus, matchReportsStore, competitionsStore, saveOfficialMatchReport } from "../../stores/futsal";
+  import { adjustLiveScore, addMatchGoalEvent, setMatchStatus, matchReportsStore, competitionsStore, saveOfficialMatchReport, academiesStore } from "../../stores/futsal";
   import MatchReportModal from "./MatchReportModal.svelte";
+  import MatchDspSubmissionModal from "../manager/MatchDspSubmissionModal.svelte";
 
   export let matches: Match[] = [];
 
   let selectedCompetitionFilter = "ALL";
   let selectedStatusFilter = "ALL";
   let searchQuery = "";
+  let activeDspSide: "teamA" | "teamB" | null = null;
 
   $: filteredMatches = matches.filter(m => {
     const matchesComp = selectedCompetitionFilter === "ALL" || m.competitionTitle.toLowerCase().includes(selectedCompetitionFilter.toLowerCase());
@@ -473,54 +475,102 @@
             
             <!-- Team Home DSP Players -->
             <div class="p-3.5 rounded-2xl bg-navy-950/70 border border-brand-500/20 space-y-2">
-              <div class="text-xs font-bold text-white pb-1 border-b border-brand-500/15 flex justify-between">
-                <span>{selectedMatch.homeTeam.name}</span>
-                <span class="text-teal-300/60 font-mono text-[10px]">DSP Sah</span>
-              </div>
-
-              <div class="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto custom-scrollbar p-0.5">
-                {#each homePlayers as p}
+              <div class="text-xs font-bold text-white pb-1 border-b border-brand-500/15 flex justify-between items-center">
+                <span class="truncate max-w-[150px]">{selectedMatch.homeTeam.name}</span>
+                <div class="flex items-center space-x-1.5">
+                  <span class="text-teal-300/60 font-mono text-[10px]">({homePlayers.length} Atlet)</span>
                   <button 
                     type="button"
-                    on:click={() => activePlayerAction = { player: p, teamSide: 'teamA', teamName: selectedMatch.homeTeam.name, teamId: selectedMatch.homeTeam.id }}
-                    class="p-2 rounded-xl bg-navy-900 hover:bg-brand-500/20 border border-brand-500/15 text-left transition flex items-center justify-between"
+                    on:click={() => activeDspSide = 'teamA'}
+                    class="text-[10px] font-bold text-brand-300 hover:text-white bg-brand-500/20 hover:bg-brand-500/35 px-2 py-0.5 rounded-md border border-brand-400/30 transition flex items-center space-x-1"
+                    title="Input atau ubah formulir DSP Tim Tuan Rumah"
                   >
-                    <div class="truncate">
-                      <span class="font-mono font-bold text-brand-300 text-xs">#{p.jerseyNumber}</span>
-                      <span class="font-semibold text-white text-[11px] ml-1">{p.fullName}</span>
-                    </div>
-                    <span class="px-1 rounded text-[9px] font-bold {p.status === 'P' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
-                      {p.status}
-                    </span>
+                    <span>📝</span>
+                    <span>{homePlayers.length > 0 ? 'Edit DSP' : 'Input DSP'}</span>
                   </button>
-                {/each}
+                </div>
               </div>
+
+              {#if homePlayers.length === 0}
+                <div class="p-3 text-center text-xs text-teal-300/60 bg-navy-900/40 rounded-xl border border-dashed border-brand-500/20">
+                  <span>DSP belum diisi ofisial tim.</span>
+                  <button 
+                    type="button"
+                    on:click={() => activeDspSide = 'teamA'}
+                    class="block mx-auto mt-1 text-[11px] font-bold text-brand-300 hover:underline"
+                  >
+                    + Input DSP Tuan Rumah (Superadmin)
+                  </button>
+                </div>
+              {:else}
+                <div class="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto custom-scrollbar p-0.5">
+                  {#each homePlayers as p}
+                    <button 
+                      type="button"
+                      on:click={() => activePlayerAction = { player: p, teamSide: 'teamA', teamName: selectedMatch.homeTeam.name, teamId: selectedMatch.homeTeam.id }}
+                      class="p-2 rounded-xl bg-navy-900 hover:bg-brand-500/20 border border-brand-500/15 text-left transition flex items-center justify-between"
+                    >
+                      <div class="truncate">
+                        <span class="font-mono font-bold text-brand-300 text-xs">#{p.jerseyNumber}</span>
+                        <span class="font-semibold text-white text-[11px] ml-1">{p.fullName}</span>
+                      </div>
+                      <span class="px-1 rounded text-[9px] font-bold {p.status === 'P' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+                        {p.status}
+                      </span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             </div>
 
             <!-- Team Away DSP Players -->
             <div class="p-3.5 rounded-2xl bg-navy-950/70 border border-brand-500/20 space-y-2">
-              <div class="text-xs font-bold text-white pb-1 border-b border-brand-500/15 flex justify-between">
-                <span>{selectedMatch.awayTeam.name}</span>
-                <span class="text-teal-300/60 font-mono text-[10px]">DSP Sah</span>
-              </div>
-
-              <div class="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto custom-scrollbar p-0.5">
-                {#each awayPlayers as p}
+              <div class="text-xs font-bold text-white pb-1 border-b border-brand-500/15 flex justify-between items-center">
+                <span class="truncate max-w-[150px]">{selectedMatch.awayTeam.name}</span>
+                <div class="flex items-center space-x-1.5">
+                  <span class="text-teal-300/60 font-mono text-[10px]">({awayPlayers.length} Atlet)</span>
                   <button 
                     type="button"
-                    on:click={() => activePlayerAction = { player: p, teamSide: 'teamB', teamName: selectedMatch.awayTeam.name, teamId: selectedMatch.awayTeam.id }}
-                    class="p-2 rounded-xl bg-navy-900 hover:bg-brand-500/20 border border-brand-500/15 text-left transition flex items-center justify-between"
+                    on:click={() => activeDspSide = 'teamB'}
+                    class="text-[10px] font-bold text-brand-300 hover:text-white bg-brand-500/20 hover:bg-brand-500/35 px-2 py-0.5 rounded-md border border-brand-400/30 transition flex items-center space-x-1"
+                    title="Input atau ubah formulir DSP Tim Tamu"
                   >
-                    <div class="truncate">
-                      <span class="font-mono font-bold text-brand-300 text-xs">#{p.jerseyNumber}</span>
-                      <span class="font-semibold text-white text-[11px] ml-1">{p.fullName}</span>
-                    </div>
-                    <span class="px-1 rounded text-[9px] font-bold {p.status === 'P' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
-                      {p.status}
-                    </span>
+                    <span>📝</span>
+                    <span>{awayPlayers.length > 0 ? 'Edit DSP' : 'Input DSP'}</span>
                   </button>
-                {/each}
+                </div>
               </div>
+
+              {#if awayPlayers.length === 0}
+                <div class="p-3 text-center text-xs text-teal-300/60 bg-navy-900/40 rounded-xl border border-dashed border-brand-500/20">
+                  <span>DSP belum diisi ofisial tim.</span>
+                  <button 
+                    type="button"
+                    on:click={() => activeDspSide = 'teamB'}
+                    class="block mx-auto mt-1 text-[11px] font-bold text-brand-300 hover:underline"
+                  >
+                    + Input DSP Tim Tamu (Superadmin)
+                  </button>
+                </div>
+              {:else}
+                <div class="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto custom-scrollbar p-0.5">
+                  {#each awayPlayers as p}
+                    <button 
+                      type="button"
+                      on:click={() => activePlayerAction = { player: p, teamSide: 'teamB', teamName: selectedMatch.awayTeam.name, teamId: selectedMatch.awayTeam.id }}
+                      class="p-2 rounded-xl bg-navy-900 hover:bg-brand-500/20 border border-brand-500/15 text-left transition flex items-center justify-between"
+                    >
+                      <div class="truncate">
+                        <span class="font-mono font-bold text-brand-300 text-xs">#{p.jerseyNumber}</span>
+                        <span class="font-semibold text-white text-[11px] ml-1">{p.fullName}</span>
+                      </div>
+                      <span class="px-1 rounded text-[9px] font-bold {p.status === 'P' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+                        {p.status}
+                      </span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             </div>
 
           </div>
@@ -598,6 +648,20 @@
 
   {#if showOfficialReportModal && selectedMatch}
     <MatchReportModal match={selectedMatch} onClose={() => showOfficialReportModal = false} />
+  {/if}
+
+  {#if activeDspSide && selectedMatch}
+    <MatchDspSubmissionModal
+      match={selectedMatch}
+      teamSide={activeDspSide}
+      currentTeamName={activeDspSide === "teamA" ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name}
+      currentTeamId={activeDspSide === "teamA" ? selectedMatch.homeTeam.id : selectedMatch.awayTeam.id}
+      academy={$academiesStore.find(a => 
+        (activeDspSide === "teamA" ? selectedMatch?.homeTeam.name : selectedMatch?.awayTeam.name)?.toLowerCase().includes(a.name.toLowerCase()) ||
+        a.id === (activeDspSide === "teamA" ? selectedMatch?.homeTeam.id : selectedMatch?.awayTeam.id)
+      ) || null}
+      onClose={() => activeDspSide = null}
+    />
   {/if}
 
 </div>
