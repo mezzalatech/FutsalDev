@@ -1,0 +1,304 @@
+export type Role = "SUPERADMIN" | "OPERATOR" | "ACADEMY_ADMIN";
+
+export type AgeCategory = string;
+
+export interface MasterAgeCategory {
+  id: string;
+  code: string;
+  name: string;
+  minAge?: number | null;
+  maxAge?: number | null;
+  birthYearMin?: number | null;
+  birthYearMax?: number | null;
+  description?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  teamCount?: number;
+  competitionCount?: number;
+  createdAt?: string;
+export interface MasterCoachLicense {
+  id: string;
+  code: string;
+  name: string;
+  issuingOrganization: string;
+  levelGrade?: string | null;
+  description?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  coachCount?: number;
+  createdAt?: string;
+}
+
+export interface Venue {
+  id: string;
+  name: string;
+  city: string;
+  province: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  length: number; // Panjang lapangan dalam meter (Standar Futsal: 38 - 42 m)
+  width: number;  // Lebar lapangan dalam meter (Standar Futsal: 18 - 25 m)
+  surfaceType: string; // e.g. "Interlocking Tile", "Vinyl Taraflex", "Parquet Kayu", "Rumput Sintetis"
+  numberOfCourts: number;
+  pitchNames?: string[];
+  facilities: string[];
+  photoUrl?: string;
+  contactPerson?: string;
+  phone?: string;
+  googleMapsUrl?: string;
+  status: "AKTIF" | "MAINTENANCE" | "TIDAK_AKTIF";
+  createdAt?: string;
+}
+
+export type OfficialRole = 
+
+  | "MANAJER" 
+  | "HEAD_COACH" 
+  | "ASISTEN_PELATIH" 
+  | "PELATIH_KIPER" 
+  | "PELATIH_FISIK" 
+  | "MEDIS_FISIO" 
+  | "KITMAN" 
+  | "MEDIA_OFFICER";
+
+export interface TeamOfficial {
+  id: string;
+  teamId: string;
+  teamName?: string;
+  ageCategory?: string;
+  academyId?: string;
+  academyName?: string;
+  teamLogoUrl?: string;
+  fullName: string;
+  role: OfficialRole | string;
+  nik?: string;
+  phone?: string;
+  email?: string;
+  license?: string;
+  photoUrl?: string;
+  documentDriveUrl?: string;
+  verificationStatus: "PENDING" | "APPROVED" | "REJECTED";
+  verificationNotes?: string;
+  createdAt?: string;
+}
+
+
+
+
+export interface Academy {
+  id: string;
+  name: string;
+  slug: string;
+  ownerName: string;
+  coachName?: string;
+  coachLicense?: string;
+  phone: string;
+  email: string;
+  address: string;
+  city: string;
+  province: string;
+  logoUrl: string;
+  isVerified: boolean;
+  totalTeams?: number;
+  totalPlayers?: number;
+}
+
+export interface Team {
+  id: string;
+  academyId: string;
+  academyName?: string;
+  name: string;
+  ageCategory: AgeCategory;
+  headCoach: string;
+  coachLicense: string;
+  logoUrl?: string;
+  city?: string;
+  province?: string;
+}
+
+export type TransferStatus = "HOMEGROWN" | "TRANSFERRED" | "LOAN" | "FREE_AGENT";
+
+export interface ClubHistoryItem {
+  season: string;
+  clubName: string;
+  category?: string;
+  status?: TransferStatus | string;
+  notes?: string;
+}
+
+export interface Player {
+  id: string;
+  teamId: string;
+  teamName?: string;
+  academyName?: string;
+  fullName: string;
+  nickname?: string;
+  nisn?: string;
+  birthPlace: string;
+  birthDate: string;
+  jerseyNumber?: number;
+  position?: "GK" | "ANCHOR" | "FLANK" | "PIVOT";
+  photoUrl: string;
+  documentDriveUrl?: string;
+  documentAkteUrl?: string;
+  documentKkUrl?: string;
+  documentNisnUrl?: string;
+  verificationStatus: "PENDING" | "APPROVED" | "REJECTED";
+  verificationNotes?: string;
+  transferStatus?: TransferStatus;
+  originClub?: string;
+  registrationSeason?: string;
+  clubHistory?: ClubHistoryItem[];
+}
+
+export interface Match {
+  id: string;
+  competitionTitle: string;
+  ageCategory: AgeCategory;
+  homeTeam: Team;
+  awayTeam: Team;
+  homeScore: number;
+  awayScore: number;
+  matchDate: string;
+  venue: string;
+  groupName: string;
+  status: "SCHEDULED" | "LIVE" | "FT" | "POSTPONED";
+  currentMinute?: number;
+  events?: MatchEvent[];
+}
+
+export interface MatchEvent {
+  id: string;
+  matchId: string;
+  teamId: string;
+  playerName: string;
+  eventType: "GOAL" | "OWN_GOAL" | "YELLOW_CARD" | "RED_CARD";
+  minute: number;
+}
+
+export type CompetitionFormat = "LEAGUE_SINGLE_ROUND" | "LEAGUE_HOME_AWAY" | "GROUP_KNOCKOUT" | "KNOCKOUT";
+export type LeagueRoundType = "SINGLE_ROUND_NEUTRAL" | "DOUBLE_ROUND_HOME_AWAY" | "CENTRALIZED_SERIES";
+export type PointSystemRule = "STANDARD_3_1_0" | "AAFI_3_2_1_0";
+export type CompetitionStatus = "DRAFT" | "REGISTRATION_OPEN" | "ONGOING" | "COMPLETED";
+
+export interface Competition {
+  id: string;
+  title: string;
+  season: string;
+  ageCategory: AgeCategory;
+  format: CompetitionFormat;
+  pointSystem: PointSystemRule;
+  maxTeams: number;
+  enrolledTeamIds: string[];
+  status: CompetitionStatus;
+  startDate: string;
+  endDate: string;
+  venue: string;
+  bannerUrl?: string;
+  description?: string;
+}
+
+
+
+export interface StandingRow {
+  position: number;
+  teamId: string;
+  teamName: string;
+  team?: { name: string; logoUrl?: string };
+  academyLogo: string;
+  played: number;
+  won: number; // Regular win (3 pts)
+  drawn: number; // Draw (1 pt in standard)
+  lost: number; // Regular loss (0 pts)
+  // AAFI Specific Shootout breakdown
+  regularWon?: number; // MN (3 pts)
+  penaltyWon?: number; // MP (2 pts)
+  penaltyLost?: number; // KP (1 pt)
+  regularLost?: number; // KN (0 pts)
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
+  points: number;
+  form?: string[]; // e.g. ['W', 'W', 'D', 'L', 'W']
+  yellowCards?: number;
+  redCards?: number;
+}
+
+
+export interface TopScorer {
+  rank: number;
+  playerName: string;
+  teamName: string;
+  academyLogo: string;
+  goals: number;
+  matches: number;
+}
+
+export interface DSPPlayer {
+  playerId: string;
+  jerseyNumber: number;
+  fullName: string;
+  position: "GK" | "ANCHOR" | "FLANK" | "PIVOT";
+  status: "P" | "S" | "N" | "A"; // P=Starting 5, S=Sub, N=Non-Playing, A=Absent
+  isCaptain?: boolean;
+  isGk?: boolean;
+  yellowCard1Minute?: string;
+  yellowCard2Minute?: string;
+  redCardMinute?: string;
+  goals: string[]; // ['4', '18', 'OG', '', ...] up to 10 goals
+}
+
+export interface TeamDSP {
+  teamId: string;
+  teamName: string;
+  jerseyColor: string;
+  gkJerseyColor: string;
+  headCoach: string;
+  manager: string;
+  timeOut1stHalf?: string;
+  timeOut2ndHalf?: string;
+  players: DSPPlayer[];
+  isLocked: boolean;
+  submittedAt?: string;
+}
+
+export interface OfficialMatchReport {
+  matchId: string;
+  competitionTitle: string;
+  ageCategory: string;
+  matchDate: string;
+  venue: string;
+  referee1: string;
+  referee2: string;
+  referee3: string;
+  timeKeeper: string;
+  matchCommissioner: string;
+  score1stA: number;
+  score1stB: number;
+  score2ndA: number;
+  score2ndB: number;
+  foulsA1: boolean[];
+  foulsA2: boolean[];
+  foulsB1: boolean[];
+  foulsB2: boolean[];
+  teamA: TeamDSP;
+  teamB: TeamDSP;
+  status: "DRAFT" | "SUBMITTED" | "VERIFIED" | "FINALIZED";
+  specialNotes?: string;
+}
+
+export interface Article {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  content: string;
+  coverImageUrl: string;
+  category: "BERITA" | "PENGUMUMAN" | "GALERI" | "EDUKASI";
+  authorName: string;
+  publishedAt: string;
+  isPublished?: boolean;
+  createdAt?: string;
+}
+

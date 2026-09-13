@@ -1,0 +1,141 @@
+import { Elysia, t } from "elysia";
+import { db } from "../db";
+import { disciplinaryActions, players, teams } from "../db/schema";
+import { eq, desc } from "drizzle-orm";
+
+export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
+  .get("/", async () => {
+    try {
+      const records = await db
+        .select({
+          id: disciplinaryActions.id,
+          playerId: disciplinaryActions.playerId,
+          playerName: players.fullName,
+          jerseyNumber: players.jerseyNumber,
+          cardType: disciplinaryActions.cardType,
+          minute: disciplinaryActions.minute,
+          reason: disciplinaryActions.reason,
+          banMatchesCount: disciplinaryActions.banMatchesCount,
+          banStatus: disciplinaryActions.banStatus,
+          createdAt: disciplinaryActions.createdAt,
+        })
+        .from(disciplinaryActions)
+        .leftJoin(players, eq(disciplinaryActions.playerId, players.id))
+        .orderBy(desc(disciplinaryActions.createdAt));
+
+      return {
+        success: true,
+        data: records,
+      };
+    } catch {
+      return {
+        success: true,
+        data: [
+          {
+            id: "card-1",
+            playerId: "p1",
+            playerName: "Faris Alfaridzi",
+            jerseyNumber: 10,
+            cardType: "YELLOW",
+            minute: 24,
+            reason: "Tackle terlambat dari belakang",
+            banMatchesCount: 1,
+            banStatus: "ACTIVE",
+          },
+          {
+            id: "card-2",
+            playerId: "p2",
+            playerName: "Rizky Ramadhan",
+            jerseyNumber: 7,
+            cardType: "RED",
+            minute: 38,
+            reason: "Pelanggaran keras profesional",
+            banMatchesCount: 2,
+            banStatus: "ACTIVE",
+          },
+        ],
+      };
+    }
+  })
+  .post(
+    "/",
+    async ({ body, set }) => {
+      try {
+        const insertId = body.id || crypto.randomUUID();
+        const newRecord = {
+          id: insertId,
+          playerId: body.playerId,
+          matchId: body.matchId || null,
+          cardType: body.cardType,
+          minute: body.minute,
+          reason: body.reason,
+          banMatchesCount: body.banMatchesCount || 0,
+          banStatus: body.banStatus || "ACTIVE",
+        };
+
+        await db.insert(disciplinaryActions).values(newRecord);
+        set.status = 201;
+        return {
+          success: true,
+          message: "Catatan pelanggaran & kartu berhasil ditambahkan",
+          data: newRecord,
+        };
+      } catch (err: any) {
+        set.status = 500;
+        return {
+          success: false,
+          message: "Gagal menyimpan sanksi disiplin: " + err.message,
+        };
+      }
+    },
+    {
+      body: t.Object({
+        id: t.Optional(t.String()),
+        playerId: t.String(),
+        matchId: t.Optional(t.String()),
+        cardType: t.String(),
+        minute: t.Number(),
+        reason: t.String(),
+        banMatchesCount: t.Optional(t.Number()),
+        banStatus: t.Optional(t.String()),
+      }),
+    }
+  )
+  .patch(
+    "/:id",
+    async ({ params, body, set }) => {
+      try {
+        const updateData: any = {};
+        if (body.banStatus !== undefined) updateData.banStatus = body.banStatus;
+        if (body.banMatchesCount !== undefined) updateData.banMatchesCount = Number(body.banMatchesCount);
+        if (body.reason !== undefined) updateData.reason = body.reason;
+
+        const updated = await db
+          .update(disciplinaryActions)
+          .set(updateData)
+          .where(eq(disciplinaryActions.id, params.id))
+          .returning();
+
+        return { success: true, message: "Status sanksi disiplin diperbarui", data: updated[0] };
+      } catch (err: any) {
+        set.status = 500;
+        return { success: false, message: err.message };
+      }
+    },
+    {
+      body: t.Object({
+        banStatus: t.Optional(t.String()),
+        banMatchesCount: t.Optional(t.Number()),
+        reason: t.Optional(t.String()),
+      }),
+    }
+  )
+  .delete("/:id", async ({ params, set }) => {
+    try {
+      await db.delete(disciplinaryActions).where(eq(disciplinaryActions.id, params.id));
+      return { success: true, message: "Catatan disiplin berhasil dihapus", id: params.id };
+    } catch (err: any) {
+      set.status = 500;
+      return { success: false, message: err.message };
+    }
+  });

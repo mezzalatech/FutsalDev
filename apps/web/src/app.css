@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-ubuntu: "Ubuntu", sans-serif;
+  --color-tosca-primary: #00CED1;
+  --color-tosca-sea: #20B2AA;
+  --color-tosca-deep: #00C5CD;
+  --color-tosca-light: #40E0D0;
+  --color-ocean-dark: #031114;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #031114;
+  color: #f0fdfa;
+}
+
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-family: 'Ubuntu', sans-serif;
+  letter-spacing: -0.01em;
+}
+
+/* Ocean Breeze Glassmorphism */
+.glass-panel {
+  background: rgba(6, 29, 34, 0.78);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(64, 224, 208, 0.12);
+}
+
+.glass-card-hover {
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: rgba(64, 224, 208, 0.45);
+  box-shadow: 0 14px 28px -10px rgba(0, 206, 209, 0.25);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(6, 29, 34, 0.6);
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(32, 178, 170, 0.5);
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(64, 224, 208, 0.8);
+}

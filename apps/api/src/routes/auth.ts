@@ -1,0 +1,154 @@
+import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
+import { db, users, academies } from "../db";
+import { eq } from "drizzle-orm";
+
+export const authRoutes = new Elysia({ prefix: "/api/auth" })
+  .use(
+    jwt({
+      name: "jwt",
+      secret: process.env.JWT_SECRET || "futsal_secret_key_2026",
+    })
+  )
+  .post(
+    "/login",
+    async ({ body, jwt, set }) => {
+      const { email, password } = body;
+      const user = await db.query.users.findFirst({
+        where: eq(users.email, email),
+      });
+
+      if (!user || user.passwordHash !== password) {
+        set.status = 401;
+        return { success: false, message: "Email atau kata sandi tidak sesuai" };
+      }
+
+      let academyName = undefined;
+      if (user.academyId) {
+        const acad = await db.query.academies.findFirst({
+          where: eq(academies.id, user.academyId),
+        });
+        academyName = acad?.name;
+      }
+
+      const token = await jwt.sign({
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        academyId: user.academyId,
+        academyName,
+      });
+
+      return {
+        success: true,
+        message: `Selamat datang, ${user.name}!`,
+        data: {
+          token,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            academyId: user.academyId,
+            academyName,
+          },
+        },
+      };
+    },
+    {
+      body: t.Object({
+        email: t.String(),
+        password: t.String(),
+      }),
+    }
+  )
+  .post(
+    "/register",
+    async ({ body, jwt, set }) => {
+      const existing = await db.query.users.findFirst({
+        where: eq(users.email, body.email),
+      });
+
+      if (existing) {
+        set.status = 400;
+        return { success: false, message: "Email sudah terdaftar" };
+      }
+
+      // 1. Create Academy
+      const slug = body.academyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const newAcademy = await db.insert(academies).values({
+        name: body.academyName,
+        slug,
+        ownerName: body.name,
+        phone: body.phone,
+        email: body.email,
+        address: body.city,
+        city: body.city,
+        province: body.province,
+        logoUrl: body.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80",
+        isVerified: false,
+      }).returning();
+
+      // 2. Create User Manager
+      const newUser = await db.insert(users).values({
+        name: body.name,
+        email: body.email,
+        passwordHash: body.password,
+        role: "ACADEMY_ADMIN",
+        academyId: newAcademy[0].id,
+      }).returning();
+
+      const token = await jwt.sign({
+        id: newUser[0].id,
+        email: newUser[0].email,
+        name: newUser[0].name,
+        role: newUser[0].role,
+        academyId: newAcademy[0].id,
+        academyName: newAcademy[0].name,
+      });
+
+      set.status = 201;
+      return {
+        success: true,
+        message: "Pendaftaran manajer dan akademi berhasil!",
+        data: {
+          token,
+          user: {
+            id: newUser[0].id,
+            name: newUser[0].name,
+            email: newUser[0].email,
+            role: newUser[0].role,
+            academyId: newAcademy[0].id,
+            academyName: newAcademy[0].name,
+          },
+        },
+      };
+    },
+    {
+      body: t.Object({
+        name: t.String(),
+        email: t.String(),
+        password: t.String(),
+        academyName: t.String(),
+        phone: t.String(),
+        city: t.String(),
+        province: t.String(),
+        logoUrl: t.Optional(t.String()),
+      }),
+    }
+  )
+  .get("/me", async ({ jwt, headers, set }) => {
+    const authHeader = headers.authorization;
+    if (!authHeader?.startsWith("Bearer ")) {
+      set.status = 401;
+      return { success: false, message: "Unauthorized" };
+    }
+    const token = authHeader.replace("Bearer ", "");
+    const payload = await jwt.verify(token);
+    if (!payload) {
+      set.status = 401;
+      return { success: false, message: "Token kedaluwarsa atau tidak valid" };
+    }
+    return { success: true, user: payload };
+  });

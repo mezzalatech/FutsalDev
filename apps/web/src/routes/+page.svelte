@@ -1,0 +1,22 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+
+  export let data: any = undefined;
+  export let params: any = undefined;
+
+  onMount(() => {
+    goto("/admin");
+  });
+</script>
+
+<svelte:head>
+  <title>Admin Panel AAFI Nasional</title>
+</svelte:head>
+
+<div class="min-h-screen bg-navy-950 flex items-center justify-center text-teal-300 text-sm font-semibold">
+  <div class="flex items-center space-x-3">
+    <div class="w-6 h-6 border-2 border-brand-400 border-t-transparent rounded-full animate-spin"></div>
+    <span>Membuka Panel Operator AAFI...</span>
+  </div>
+</div>

@@ -1,0 +1,22 @@
+{
+  "name": "futsal-platform-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:all": "bun --filter \"*\" dev",
+    "dev:web": "bun --filter web dev",
+    "dev:api": "bun --filter api dev",
+    "build": "bun --filter \"*\" build",
+    "test": "bun test",
+    "db:push": "bun --filter api db:push",
+    "db:studio": "bun --filter api db:studio",
+    "preview": "python3 preview_server.py"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  },
+  "packageManager": "bun@1.1.0"
+}

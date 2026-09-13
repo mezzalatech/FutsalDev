@@ -1,0 +1,766 @@
+import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue } from "./types";
+import { mockMatches, mockStandings, mockTopScorers, mockArticles, mockAcademies, mockPlayers, mockTeams, mockCompetitions, mockVenues } from "./mock-data";
+
+const API_BASE = "http://localhost:3001/api";
+
+function getDeletedMatchIds(): string[] {
+  if (typeof localStorage !== "undefined") {
+    try {
+      return JSON.parse(localStorage.getItem("futsal_deleted_matches") || "[]");
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export async function fetchMatches(): Promise<Match[]> {
+  const deletedIds = getDeletedMatchIds();
+  try {
+    const res = await fetch(`${API_BASE}/matches`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) {
+      if (json.data.length > 0) {
+        return json.data.filter((m: Match) => !deletedIds.includes(m.id));
+      }
+      // If DB has 0 matches, check if user also deleted mock matches
+      const filteredMocks = mockMatches.filter(m => !deletedIds.includes(m.id));
+      return deletedIds.length > 0 ? filteredMocks : [];
+    }
+    return mockMatches.filter(m => !deletedIds.includes(m.id));
+  } catch {
+    return mockMatches.filter(m => !deletedIds.includes(m.id));
+  }
+}
+
+export async function createMatchApi(matchData: any): Promise<Match | null> {
+  try {
+    const res = await fetch(`${API_BASE}/matches`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(matchData),
+    });
+    if (!res.ok) throw new Error("Create match error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / createMatchApi failed:", err);
+    return null;
+  }
+}
+
+export async function updateMatchApi(id: string, matchData: any): Promise<Match | null> {
+  try {
+    const res = await fetch(`${API_BASE}/matches/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(matchData),
+    });
+    if (!res.ok) throw new Error("Update match error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / updateMatchApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteMatchApi(id: string): Promise<boolean> {
+  if (typeof localStorage !== "undefined") {
+    try {
+      const deletedIds = JSON.parse(localStorage.getItem("futsal_deleted_matches") || "[]");
+      if (!deletedIds.includes(id)) {
+        deletedIds.push(id);
+        localStorage.setItem("futsal_deleted_matches", JSON.stringify(deletedIds));
+      }
+    } catch {}
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/matches/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("Offline API mode / deleteMatchApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchStandings(): Promise<StandingRow[]> {
+  try {
+    const res = await fetch(`${API_BASE}/standings`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return mockStandings;
+  } catch {
+    return mockStandings;
+  }
+}
+
+export async function fetchAcademies(): Promise<Academy[]> {
+  try {
+    const res = await fetch(`${API_BASE}/academies`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return mockAcademies;
+  } catch {
+    return mockAcademies;
+  }
+}
+
+export async function createAcademyApi(academy: Partial<Academy>): Promise<Academy | null> {
+  try {
+    const res = await fetch(`${API_BASE}/academies`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(academy),
+    });
+    if (!res.ok) throw new Error("Create academy error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / createAcademyApi failed:", err);
+    return null;
+  }
+}
+
+export async function updateAcademyApi(id: string, updates: Partial<Academy>): Promise<Academy | null> {
+  try {
+    const res = await fetch(`${API_BASE}/academies/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    if (!res.ok) throw new Error("Update academy error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / updateAcademyApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteAcademyApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/academies/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("Offline API mode / deleteAcademyApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchTeams(): Promise<Team[]> {
+  try {
+    const res = await fetch(`${API_BASE}/academies/teams/all`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return mockTeams;
+  } catch {
+    return mockTeams;
+  }
+}
+
+export async function createTeamApi(academyId: string, team: Partial<Team>): Promise<Team | null> {
+  try {
+    const res = await fetch(`${API_BASE}/academies/${academyId}/teams`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(team),
+    });
+    if (!res.ok) throw new Error("Create team error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / createTeamApi failed:", err);
+    return null;
+  }
+}
+
+export async function updateTeamApi(teamId: string, updates: Partial<Team>): Promise<Team | null> {
+  try {
+    const res = await fetch(`${API_BASE}/academies/teams/${teamId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    if (!res.ok) throw new Error("Update team error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / updateTeamApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteTeamApi(teamId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/academies/teams/${teamId}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("Offline API mode / deleteTeamApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchCompetitions(): Promise<Competition[]> {
+  try {
+    const res = await fetch(`${API_BASE}/competitions`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return mockCompetitions;
+  } catch {
+    return mockCompetitions;
+  }
+}
+
+export async function createCompetitionApi(comp: Partial<Competition>): Promise<Competition | null> {
+  try {
+    const res = await fetch(`${API_BASE}/competitions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(comp),
+    });
+    if (!res.ok) throw new Error("Create competition error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / createCompetitionApi failed:", err);
+    return null;
+  }
+}
+
+export async function updateCompetitionApi(id: string, updates: Partial<Competition>): Promise<Competition | null> {
+  try {
+    const res = await fetch(`${API_BASE}/competitions/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    if (!res.ok) throw new Error("Update competition error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / updateCompetitionApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteCompetitionApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/competitions/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("Offline API mode / deleteCompetitionApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchPlayers(): Promise<Player[]> {
+  try {
+    const res = await fetch(`${API_BASE}/players`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return mockPlayers;
+  } catch {
+    return mockPlayers;
+  }
+}
+
+export async function createPlayerApi(playerData: Partial<Player>): Promise<Player | null> {
+  try {
+    const res = await fetch(`${API_BASE}/players`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(playerData),
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.message || "Gagal menyimpan pemain");
+    }
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("createPlayerApi failed:", err);
+    throw err;
+  }
+}
+
+export async function updatePlayerApi(playerId: string, updates: Partial<Player>): Promise<Player | null> {
+  try {
+    const res = await fetch(`${API_BASE}/players/${playerId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.message || "Gagal memperbarui pemain");
+    }
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("updatePlayerApi failed:", err);
+    throw err;
+  }
+}
+
+export async function deletePlayerApi(playerId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/players/${playerId}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("deletePlayerApi failed:", err);
+    return false;
+  }
+}
+
+export async function importPlayersBulkApi(items: any[]): Promise<{ success: boolean; data?: Player[]; message?: string; updatedCount?: number; insertedCount?: number }> {
+  try {
+    const res = await fetch(`${API_BASE}/players/bulk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal mengimpor data");
+    return json;
+  } catch (err: any) {
+    console.warn("importPlayersBulkApi failed:", err);
+    throw err;
+  }
+}
+
+export async function deduplicatePlayersApi(): Promise<{ success: boolean; message: string; deletedCount?: number; totalRemaining?: number }> {
+  try {
+    const res = await fetch(`${API_BASE}/players/deduplicate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal deduplikasi data");
+    return json;
+  } catch (err: any) {
+    console.warn("deduplicatePlayersApi failed:", err);
+    throw err;
+  }
+}
+
+export async function fetchArticles(): Promise<Article[]> {
+  try {
+    const res = await fetch(`${API_BASE}/articles`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return mockArticles;
+  } catch {
+    return mockArticles;
+  }
+}
+
+export async function updateMatchScoreApi(matchId: string, homeScore: number, awayScore: number, status: string, minute: number) {
+  try {
+    await fetch(`${API_BASE}/matches/${matchId}/score`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ homeScore, awayScore, status, currentMinute: minute }),
+    });
+  } catch (err) {
+    console.warn("Offline API mode:", err);
+  }
+}
+
+export async function verifyPlayerApi(playerId: string, status: "APPROVED" | "REJECTED") {
+  try {
+    await fetch(`${API_BASE}/players/${playerId}/verify`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ verificationStatus: status }),
+    });
+  } catch (err) {
+    console.warn("Offline API mode:", err);
+  }
+}
+
+export async function fetchAgeCategories(): Promise<MasterAgeCategory[]> {
+  try {
+    const res = await fetch(`${API_BASE}/age-categories`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createAgeCategoryApi(category: Partial<MasterAgeCategory>): Promise<MasterAgeCategory | null> {
+  try {
+    const res = await fetch(`${API_BASE}/age-categories`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(category),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal membuat kategori usia");
+    return json.data;
+  } catch (err: any) {
+    console.warn("createAgeCategoryApi failed:", err);
+    throw err;
+  }
+}
+
+export async function updateAgeCategoryApi(id: string, updates: Partial<MasterAgeCategory>): Promise<MasterAgeCategory | null> {
+  try {
+    const res = await fetch(`${API_BASE}/age-categories/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal memperbarui kategori usia");
+    return json.data;
+  } catch (err: any) {
+    console.warn("updateAgeCategoryApi failed:", err);
+    throw err;
+  }
+}
+
+export async function deleteAgeCategoryApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/age-categories/${id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal menghapus kategori usia");
+    return true;
+  } catch (err: any) {
+    console.warn("deleteAgeCategoryApi failed:", err);
+    throw err;
+  }
+}
+
+export async function fetchCoachLicenses(): Promise<MasterCoachLicense[]> {
+  try {
+    const res = await fetch(`${API_BASE}/coach-licenses`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createCoachLicenseApi(license: Partial<MasterCoachLicense>): Promise<MasterCoachLicense | null> {
+  try {
+    const res = await fetch(`${API_BASE}/coach-licenses`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(license),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal membuat lisensi kepelatihan");
+    return json.data;
+  } catch (err: any) {
+    console.warn("createCoachLicenseApi failed:", err);
+    throw err;
+  }
+}
+
+export async function updateCoachLicenseApi(id: string, updates: Partial<MasterCoachLicense>): Promise<MasterCoachLicense | null> {
+  try {
+    const res = await fetch(`${API_BASE}/coach-licenses/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal memperbarui lisensi kepelatihan");
+    return json.data;
+  } catch (err: any) {
+    console.warn("updateCoachLicenseApi failed:", err);
+    throw err;
+  }
+}
+
+export async function deleteCoachLicenseApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/coach-licenses/${id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal menghapus lisensi kepelatihan");
+    return true;
+  } catch (err: any) {
+    console.warn("deleteCoachLicenseApi failed:", err);
+    throw err;
+  }
+}
+
+export async function fetchOfficials(): Promise<TeamOfficial[]> {
+  try {
+    const res = await fetch(`${API_BASE}/officials`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createOfficialApi(official: Partial<TeamOfficial>): Promise<TeamOfficial | null> {
+  try {
+    const res = await fetch(`${API_BASE}/officials`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(official),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal mendaftarkan official");
+    return json.data;
+  } catch (err: any) {
+    console.warn("createOfficialApi failed:", err);
+    throw err;
+  }
+}
+
+export async function updateOfficialApi(id: string, updates: Partial<TeamOfficial>): Promise<TeamOfficial | null> {
+  try {
+    const res = await fetch(`${API_BASE}/officials/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal memperbarui data official");
+    return json.data;
+  } catch (err: any) {
+    console.warn("updateOfficialApi failed:", err);
+    throw err;
+  }
+}
+
+export async function deleteOfficialApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/officials/${id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal menghapus official");
+    return true;
+  } catch (err: any) {
+    console.warn("deleteOfficialApi failed:", err);
+    throw err;
+  }
+}
+
+export async function importOfficialsBulkApi(items: any[]): Promise<{ success: boolean; data?: TeamOfficial[]; message?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/officials/bulk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Gagal mengimpor data official");
+    return json;
+  } catch (err: any) {
+    console.warn("importOfficialsBulkApi failed:", err);
+    throw err;
+  }
+}
+
+export async function verifyOfficialApi(id: string, status: "APPROVED" | "REJECTED" | "PENDING", notes?: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/officials/${id}/verify`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ verificationStatus: status, verificationNotes: notes }),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("verifyOfficialApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchVenues(): Promise<Venue[]> {
+  try {
+    const res = await fetch(`${API_BASE}/venues`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return mockVenues;
+  } catch {
+    return mockVenues;
+  }
+}
+
+export async function createVenueApi(venue: Partial<Venue>): Promise<Venue | null> {
+  try {
+    const res = await fetch(`${API_BASE}/venues`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(venue),
+    });
+    if (!res.ok) throw new Error("Create venue error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / createVenueApi failed:", err);
+    return null;
+  }
+}
+
+export async function updateVenueApi(id: string, updates: Partial<Venue>): Promise<Venue | null> {
+  try {
+    const res = await fetch(`${API_BASE}/venues/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    if (!res.ok) throw new Error("Update venue error");
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("Offline API mode / updateVenueApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteVenueApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/venues/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("Offline API mode / deleteVenueApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchOfficers(): Promise<any[]> {
+  try {
+    const res = await fetch(`${API_BASE}/officers`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createOfficerApi(officer: any): Promise<any | null> {
+  try {
+    const res = await fetch(`${API_BASE}/officers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(officer),
+    });
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("createOfficerApi failed:", err);
+    return null;
+  }
+}
+
+export async function updateOfficerApi(id: string, updates: any): Promise<any | null> {
+  try {
+    const res = await fetch(`${API_BASE}/officers/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("updateOfficerApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteOfficerApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/officers/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("deleteOfficerApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchDisciplinary(): Promise<any[]> {
+  try {
+    const res = await fetch(`${API_BASE}/disciplinary`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createDisciplinaryApi(record: any): Promise<any | null> {
+  try {
+    const res = await fetch(`${API_BASE}/disciplinary`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(record),
+    });
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("createDisciplinaryApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteDisciplinaryApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/disciplinary/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("deleteDisciplinaryApi failed:", err);
+    return false;
+  }
+}
+
+export async function createMatchEventApi(matchId: string, event: { teamId: string; playerId: string; eventType: "GOAL" | "OWN_GOAL" | "YELLOW_CARD" | "RED_CARD"; minute: number }) {
+  try {
+    const res = await fetch(`${API_BASE}/matches/${matchId}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(event),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn("createMatchEventApi failed:", err);
+    return null;
+  }
+}
+
