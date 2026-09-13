@@ -9,7 +9,7 @@
   let isEditing = true;
   let saveNotification = false;
 
-  const matchId = match?.id || "m-1";
+  $: matchId = match?.id || "m-1";
 
   // Reactive match score & details
   $: homeScore = match?.homeScore ?? 0;
@@ -19,191 +19,225 @@
   $: homeTeamLogo = match?.homeTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
   $: awayTeamLogo = match?.awayTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
 
-  // Connect 100% to DSP: check matchReportsStore, match.dspTeamA/B
-  $: existingReport = match ? $matchReportsStore[match.id] : null;
-  $: dspA = existingReport?.teamA || match?.dspTeamA || null;
-  $: dspB = existingReport?.teamB || match?.dspTeamB || null;
+  // Helper to get roster players from DSP or Fallback
+  function getTeamAPlayers(targetMatch: Match | null): DSPPlayer[] {
+    if (!targetMatch) return JSON.parse(JSON.stringify(initialMatchReport.teamA?.players || []));
+    const existing = $matchReportsStore[targetMatch.id];
+    const dsp = existing?.teamA || targetMatch.dspTeamA;
+    if (dsp && dsp.players && dsp.players.length > 0) {
+      return JSON.parse(JSON.stringify(dsp.players));
+    }
+    const hName = targetMatch.homeTeam?.name || "";
+    const clubRoster = $playersStore.filter(p => 
+      p.teamId === targetMatch?.homeTeam?.id || 
+      (p.teamName && p.teamName.toLowerCase().includes(hName.toLowerCase()))
+    );
+    if (clubRoster.length > 0) {
+      return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+        playerId: p.id,
+        jerseyNumber: p.jerseyNumber || (idx + 1),
+        fullName: p.fullName.toUpperCase(),
+        position: p.position,
+        status: idx < 5 ? "P" : "S",
+        isCaptain: idx === 0,
+        isGk: p.position === "GK",
+        yellowCard1Minute: "",
+        yellowCard2Minute: "",
+        redCardMinute: "",
+        goals: ["", "", "", "", "", "", "", "", "", ""],
+      }));
+    }
+    return JSON.parse(JSON.stringify(initialMatchReport.teamA?.players || []));
+  }
 
-  // 1. DYNAMIC ROSTER FOR TEAM A (From DSP or Club Players)
-  $: teamAPlayers = (() => {
-    if (dspA && dspA.players && dspA.players.length > 0) {
-      return dspA.players;
+  function getTeamBPlayers(targetMatch: Match | null): DSPPlayer[] {
+    if (!targetMatch) return JSON.parse(JSON.stringify(initialMatchReport.teamB?.players || []));
+    const existing = $matchReportsStore[targetMatch.id];
+    const dsp = existing?.teamB || targetMatch.dspTeamB;
+    if (dsp && dsp.players && dsp.players.length > 0) {
+      return JSON.parse(JSON.stringify(dsp.players));
     }
-    if (match) {
-      const clubRoster = $playersStore.filter(p => 
-        p.teamId === match?.homeTeam?.id || 
-        (p.teamName && p.teamName.toLowerCase().includes(homeTeamName.toLowerCase()))
-      );
-      if (clubRoster.length > 0) {
-        return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
-          playerId: p.id,
-          jerseyNumber: p.jerseyNumber || (idx + 1),
-          fullName: p.fullName.toUpperCase(),
-          position: p.position,
-          status: idx < 5 ? "P" : "S",
-          isCaptain: idx === 0,
-          isGk: p.position === "GK",
-          yellowCard1Minute: "",
-          yellowCard2Minute: "",
-          redCardMinute: "",
-          goals: ["", "", "", "", "", "", "", "", "", ""],
-        }));
-      }
+    const aName = targetMatch.awayTeam?.name || "";
+    const clubRoster = $playersStore.filter(p => 
+      p.teamId === targetMatch?.awayTeam?.id || 
+      (p.teamName && p.teamName.toLowerCase().includes(aName.toLowerCase()))
+    );
+    if (clubRoster.length > 0) {
+      return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+        playerId: p.id,
+        jerseyNumber: p.jerseyNumber || (idx + 1),
+        fullName: p.fullName.toUpperCase(),
+        position: p.position,
+        status: idx < 5 ? "P" : "S",
+        isCaptain: idx === 0,
+        isGk: p.position === "GK",
+        yellowCard1Minute: "",
+        yellowCard2Minute: "",
+        redCardMinute: "",
+        goals: ["", "", "", "", "", "", "", "", "", ""],
+      }));
     }
-    return initialMatchReport.teamA.players;
-  })();
+    return JSON.parse(JSON.stringify(initialMatchReport.teamB?.players || []));
+  }
 
-  // 2. DYNAMIC ROSTER FOR TEAM B (From DSP or Club Players)
-  $: teamBPlayers = (() => {
-    if (dspB && dspB.players && dspB.players.length > 0) {
-      return dspB.players;
-    }
-    if (match) {
-      const clubRoster = $playersStore.filter(p => 
-        p.teamId === match?.awayTeam?.id || 
-        (p.teamName && p.teamName.toLowerCase().includes(awayTeamName.toLowerCase()))
-      );
-      if (clubRoster.length > 0) {
-        return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
-          playerId: p.id,
-          jerseyNumber: p.jerseyNumber || (idx + 1),
-          fullName: p.fullName.toUpperCase(),
-          position: p.position,
-          status: idx < 5 ? "P" : "S",
-          isCaptain: idx === 0,
-          isGk: p.position === "GK",
-          yellowCard1Minute: "",
-          yellowCard2Minute: "",
-          redCardMinute: "",
-          goals: ["", "", "", "", "", "", "", "", "", ""],
-        }));
-      }
-    }
-    return initialMatchReport.teamB.players;
-  })();
+  function createInitialReport(targetMatch: Match | null): OfficialMatchReport {
+    const mId = targetMatch?.id || "m-1";
+    const existing = targetMatch ? $matchReportsStore[targetMatch.id] : null;
+    const dspA = existing?.teamA || targetMatch?.dspTeamA || null;
+    const dspB = existing?.teamB || targetMatch?.dspTeamB || null;
+    const hScore = targetMatch?.homeScore ?? 0;
+    const aScore = targetMatch?.awayScore ?? 0;
+    const hName = targetMatch?.homeTeam?.name || "Tim Tuan Rumah";
+    const aName = targetMatch?.awayTeam?.name || "Tim Tamu";
 
-  // Load from store or initialize dynamically
-  let report: OfficialMatchReport = {
-    ...initialMatchReport,
-    matchId,
-    competitionTitle: match?.competitionTitle || initialMatchReport.competitionTitle,
-    ageCategory: match?.ageCategory || "U16",
-    venue: match?.venue || initialMatchReport.venue,
-    matchDate: match?.matchDate || initialMatchReport.matchDate,
-    referee1: existingReport?.referee1 || "MUKHLIS (Wasit 1)",
-    referee2: existingReport?.referee2 || "DANANG (Wasit 2)",
-    referee3: existingReport?.referee3 || "GALANG (Wasit 3)",
-    timeKeeper: existingReport?.timeKeeper || "HENDRA (Timekeeper)",
-    matchCommissioner: existingReport?.matchCommissioner || "Drs. H. Bambang Suherman",
-    score1stA: existingReport?.score1stA ?? Math.floor(homeScore / 2),
-    score2ndA: existingReport?.score2ndA ?? Math.ceil(homeScore / 2),
-    score1stB: existingReport?.score1stB ?? Math.floor(awayScore / 2),
-    score2ndB: existingReport?.score2ndB ?? Math.ceil(awayScore / 2),
-    foulsA1: existingReport?.foulsA1 || [true, true, false, false, false],
-    foulsA2: existingReport?.foulsA2 || [true, false, false, false, false],
-    foulsB1: existingReport?.foulsB1 || [true, true, true, false, false],
-    foulsB2: existingReport?.foulsB2 || [true, true, false, false, false],
-    teamA: {
-      teamId: match?.homeTeam?.id || "team-1",
-      teamName: homeTeamName,
-      jerseyColor: dspA?.jerseyColor || "Putih / Hijau",
-      gkJerseyColor: dspA?.gkJerseyColor || "Kuning Stabilo",
-      headCoach: dspA?.headCoach || match?.homeTeam?.headCoach || "Coach Yohan",
-      manager: dspA?.manager || "Manajer Tim",
-      timeOut1stHalf: dspA?.timeOut1stHalf || "11'",
-      timeOut2ndHalf: dspA?.timeOut2ndHalf || "32'",
-      isLocked: !!dspA?.isLocked,
-      submittedAt: dspA?.submittedAt || "",
-      players: teamAPlayers,
-    },
-    teamB: {
-      teamId: match?.awayTeam?.id || "team-2",
-      teamName: awayTeamName,
-      jerseyColor: dspB?.jerseyColor || "Hitam / Merah",
-      gkJerseyColor: dspB?.gkJerseyColor || "Biru Langit",
-      headCoach: dspB?.headCoach || match?.awayTeam?.headCoach || "Coach Ihip",
-      manager: dspB?.manager || "Manajer Tim",
-      timeOut1stHalf: dspB?.timeOut1stHalf || "18'",
-      timeOut2ndHalf: dspB?.timeOut2ndHalf || "36'",
-      isLocked: !!dspB?.isLocked,
-      submittedAt: dspB?.submittedAt || "",
-      players: teamBPlayers,
-    },
-    status: (match?.status === "FT" || match?.status === "COMPLETED") ? "FINALIZED" : "DRAFT",
-    specialNotes: existingReport?.specialNotes || "Pertandingan berjalan tertib sesuai regulasi resmi liga.",
-  };
+    return {
+      ...initialMatchReport,
+      matchId: mId,
+      competitionTitle: targetMatch?.competitionTitle || initialMatchReport.competitionTitle,
+      ageCategory: targetMatch?.ageCategory || "U16",
+      venue: targetMatch?.venue || initialMatchReport.venue,
+      matchDate: targetMatch?.matchDate || initialMatchReport.matchDate,
+      referee1: existing?.referee1 || "MUKHLIS (Wasit 1)",
+      referee2: existing?.referee2 || "DANANG (Wasit 2)",
+      referee3: existing?.referee3 || "GALANG (Wasit 3)",
+      timeKeeper: existing?.timeKeeper || "HENDRA (Timekeeper)",
+      matchCommissioner: existing?.matchCommissioner || "Drs. H. Bambang Suherman",
+      score1stA: existing?.score1stA ?? Math.floor(hScore / 2),
+      score2ndA: existing?.score2ndA ?? Math.ceil(hScore / 2),
+      score1stB: existing?.score1stB ?? Math.floor(aScore / 2),
+      score2ndB: existing?.score2ndB ?? Math.ceil(aScore / 2),
+      foulsA1: existing?.foulsA1 || [true, true, false, false, false],
+      foulsA2: existing?.foulsA2 || [true, false, false, false, false],
+      foulsB1: existing?.foulsB1 || [true, true, true, false, false],
+      foulsB2: existing?.foulsB2 || [true, true, false, false, false],
+      teamA: {
+        teamId: targetMatch?.homeTeam?.id || "team-1",
+        teamName: hName,
+        jerseyColor: dspA?.jerseyColor || "Putih / Hijau",
+        gkJerseyColor: dspA?.gkJerseyColor || "Kuning Stabilo",
+        headCoach: dspA?.headCoach || targetMatch?.homeTeam?.headCoach || "Coach Yohan",
+        manager: dspA?.manager || "Manajer Tim",
+        timeOut1stHalf: dspA?.timeOut1stHalf || "11'",
+        timeOut2ndHalf: dspA?.timeOut2ndHalf || "32'",
+        isLocked: !!dspA?.isLocked,
+        submittedAt: dspA?.submittedAt || "",
+        players: (existing?.teamA?.players && existing.teamA.players.length > 0) ? existing.teamA.players : getTeamAPlayers(targetMatch),
+      },
+      teamB: {
+        teamId: targetMatch?.awayTeam?.id || "team-2",
+        teamName: aName,
+        jerseyColor: dspB?.jerseyColor || "Hitam / Merah",
+        gkJerseyColor: dspB?.gkJerseyColor || "Biru Langit",
+        headCoach: dspB?.headCoach || targetMatch?.awayTeam?.headCoach || "Coach Ihip",
+        manager: dspB?.manager || "Manajer Tim",
+        timeOut1stHalf: dspB?.timeOut1stHalf || "18'",
+        timeOut2ndHalf: dspB?.timeOut2ndHalf || "36'",
+        isLocked: !!dspB?.isLocked,
+        submittedAt: dspB?.submittedAt || "",
+        players: (existing?.teamB?.players && existing.teamB.players.length > 0) ? existing.teamB.players : getTeamBPlayers(targetMatch),
+      },
+      status: (targetMatch?.status === "FT" || targetMatch?.status === "COMPLETED") ? "FINALIZED" : "DRAFT",
+      specialNotes: existing?.specialNotes || "Pertandingan berjalan tertib sesuai regulasi resmi liga.",
+    };
+  }
+
+  let report: OfficialMatchReport = createInitialReport(match);
 
   // Synchronize when store or match updates
-  $: {
-    if ($matchReportsStore[matchId]) {
-      report = { ...$matchReportsStore[matchId] };
+  $: if (match) {
+    const stored = $matchReportsStore[match.id];
+    if (stored) {
+      report = {
+        ...stored,
+        teamA: {
+          ...stored.teamA,
+          players: (stored.teamA?.players && stored.teamA.players.length > 0) ? stored.teamA.players : getTeamAPlayers(match),
+        },
+        teamB: {
+          ...stored.teamB,
+          players: (stored.teamB?.players && stored.teamB.players.length > 0) ? stored.teamB.players : getTeamBPlayers(match),
+        }
+      };
+    } else {
+      report = createInitialReport(match);
     }
   }
 
   // Auto-fill events (Goals, Yellow, Red Cards) from match.events into players roster
-  $: {
-    if (match?.events && match.events.length > 0) {
-      for (const ev of match.events) {
-        // Check Team A
-        const pA = report.teamA.players.find(p => ((ev as any).playerId && p.playerId === (ev as any).playerId) || p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || ev.playerName.toUpperCase().includes(p.fullName.toUpperCase()));
-        if (pA) {
-          if (ev.eventType === "GOAL" && !pA.goals.includes(String(ev.minute))) {
-            const emptyIdx = pA.goals.findIndex(g => !g);
-            if (emptyIdx !== -1) pA.goals[emptyIdx] = String(ev.minute);
-          } else if (ev.eventType === "YELLOW_CARD") {
-            if (!pA.yellowCard1Minute) pA.yellowCard1Minute = String(ev.minute);
-            else if (!pA.yellowCard2Minute) pA.yellowCard2Minute = String(ev.minute);
-          } else if (ev.eventType === "RED_CARD") {
-            pA.redCardMinute = String(ev.minute);
-          }
+  $: if (match?.events && match.events.length > 0 && report?.teamA?.players && report?.teamB?.players) {
+    for (const ev of match.events) {
+      // Check Team A
+      const pA = report.teamA.players.find(p => 
+        ((ev as any).playerId && p.playerId === (ev as any).playerId) || 
+        p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || 
+        ev.playerName.toUpperCase().includes(p.fullName.toUpperCase())
+      );
+      if (pA) {
+        if (ev.eventType === "GOAL" && !pA.goals.includes(String(ev.minute))) {
+          const emptyIdx = pA.goals.findIndex(g => !g);
+          if (emptyIdx !== -1) pA.goals[emptyIdx] = String(ev.minute);
+        } else if (ev.eventType === "YELLOW_CARD") {
+          if (!pA.yellowCard1Minute) pA.yellowCard1Minute = String(ev.minute);
+          else if (!pA.yellowCard2Minute) pA.yellowCard2Minute = String(ev.minute);
+        } else if (ev.eventType === "RED_CARD") {
+          pA.redCardMinute = String(ev.minute);
         }
+      }
 
-        // Check Team B
-        const pB = report.teamB.players.find(p => ((ev as any).playerId && p.playerId === (ev as any).playerId) || p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || ev.playerName.toUpperCase().includes(p.fullName.toUpperCase()));
-        if (pB) {
-          if (ev.eventType === "GOAL" && !pB.goals.includes(String(ev.minute))) {
-            const emptyIdx = pB.goals.findIndex(g => !g);
-            if (emptyIdx !== -1) pB.goals[emptyIdx] = String(ev.minute);
-          } else if (ev.eventType === "YELLOW_CARD") {
-            if (!pB.yellowCard1Minute) pB.yellowCard1Minute = String(ev.minute);
-            else if (!pB.yellowCard2Minute) pB.yellowCard2Minute = String(ev.minute);
-          } else if (ev.eventType === "RED_CARD") {
-            pB.redCardMinute = String(ev.minute);
-          }
+      // Check Team B
+      const pB = report.teamB.players.find(p => 
+        ((ev as any).playerId && p.playerId === (ev as any).playerId) || 
+        p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || 
+        ev.playerName.toUpperCase().includes(p.fullName.toUpperCase())
+      );
+      if (pB) {
+        if (ev.eventType === "GOAL" && !pB.goals.includes(String(ev.minute))) {
+          const emptyIdx = pB.goals.findIndex(g => !g);
+          if (emptyIdx !== -1) pB.goals[emptyIdx] = String(ev.minute);
+        } else if (ev.eventType === "YELLOW_CARD") {
+          if (!pB.yellowCard1Minute) pB.yellowCard1Minute = String(ev.minute);
+          else if (!pB.yellowCard2Minute) pB.yellowCard2Minute = String(ev.minute);
+        } else if (ev.eventType === "RED_CARD") {
+          pB.redCardMinute = String(ev.minute);
         }
       }
     }
   }
 
   // Reactive calculations
-  $: fullTimeA = Number(report.score1stA || 0) + Number(report.score2ndA || 0);
-  $: fullTimeB = Number(report.score1stB || 0) + Number(report.score2ndB || 0);
+  $: fullTimeA = Number(report?.score1stA || 0) + Number(report?.score2ndA || 0);
+  $: fullTimeB = Number(report?.score1stB || 0) + Number(report?.score2ndB || 0);
 
-  $: totalFoulsA1 = (report.foulsA1 || []).filter(Boolean).length;
-  $: totalFoulsA2 = (report.foulsA2 || []).filter(Boolean).length;
-  $: totalFoulsB1 = (report.foulsB1 || []).filter(Boolean).length;
-  $: totalFoulsB2 = (report.foulsB2 || []).filter(Boolean).length;
+  $: totalFoulsA1 = (report?.foulsA1 || []).filter(Boolean).length;
+  $: totalFoulsA2 = (report?.foulsA2 || []).filter(Boolean).length;
+  $: totalFoulsB1 = (report?.foulsB1 || []).filter(Boolean).length;
+  $: totalFoulsB2 = (report?.foulsB2 || []).filter(Boolean).length;
 
   function toggleFoul(half: "A1" | "A2" | "B1" | "B2", index: number) {
     if (!isEditing) return;
-    if (half === "A1") report.foulsA1[index] = !report.foulsA1[index];
-    else if (half === "A2") report.foulsA2[index] = !report.foulsA2[index];
-    else if (half === "B1") report.foulsB1[index] = !report.foulsB1[index];
-    else if (half === "B2") report.foulsB2[index] = !report.foulsB2[index];
+    if (!report) return;
+    if (half === "A1" && report.foulsA1) report.foulsA1[index] = !report.foulsA1[index];
+    else if (half === "A2" && report.foulsA2) report.foulsA2[index] = !report.foulsA2[index];
+    else if (half === "B1" && report.foulsB1) report.foulsB1[index] = !report.foulsB1[index];
+    else if (half === "B2" && report.foulsB2) report.foulsB2[index] = !report.foulsB2[index];
     handleAutoSave();
   }
 
   function togglePlayerStatus(team: "teamA" | "teamB", playerIndex: number, status: "P" | "S" | "N" | "A") {
     if (!isEditing) return;
+    if (!report?.[team]?.players?.[playerIndex]) return;
     report[team].players[playerIndex].status = status;
     handleAutoSave();
   }
 
   function handleAutoSave() {
-    saveOfficialMatchReport(report);
+    if (report) {
+      saveOfficialMatchReport(report);
+    }
   }
 
   function handleFinalizeReport() {
+    if (!report) return;
     report.status = "FINALIZED";
     saveOfficialMatchReport(report);
     saveNotification = true;
@@ -282,7 +316,7 @@
             <span class="px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 font-mono font-bold text-[10px]">
               KATEGORI {report.ageCategory}
             </span>
-            {#if dspA?.isLocked && dspB?.isLocked}
+            {#if report?.teamA?.isLocked && report?.teamB?.isLocked}
               <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px] border border-emerald-500/30">
                 ✓ DSP Kedua Tim Resmi Terkunci
               </span>
@@ -553,7 +587,7 @@
               <img src={homeTeamLogo} alt={homeTeamName} class="w-8 h-8 rounded-xl object-cover border border-brand-400 bg-navy-900" />
               <div>
                 <h3 class="text-sm font-bold text-white font-heading">{homeTeamName}</h3>
-                <span class="text-[10px] text-brand-300 font-mono">DSP Terverifikasi ({report.teamA.players.length} Pemain)</span>
+                <span class="text-[10px] text-brand-300 font-mono">DSP Terverifikasi ({(report?.teamA?.players || []).length} Pemain)</span>
               </div>
             </div>
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/20 text-brand-300 border border-brand-400/30">
@@ -575,8 +609,8 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-brand-500/10">
-                {#each report.teamA.players as p, idx}
-                  {@const goalList = p.goals.filter(Boolean)}
+                {#each (report?.teamA?.players || []) as p, idx}
+                  {@const goalList = (p?.goals || []).filter(Boolean)}
                   <tr class="hover:bg-brand-500/5 transition {p.status === 'P' ? 'bg-brand-500/10' : ''}">
                     <td class="py-2 px-2.5 text-center font-mono font-bold text-brand-300">
                       #{p.jerseyNumber}
@@ -662,7 +696,7 @@
               <img src={awayTeamLogo} alt={awayTeamName} class="w-8 h-8 rounded-xl object-cover border border-teal-400 bg-navy-900" />
               <div>
                 <h3 class="text-sm font-bold text-white font-heading">{awayTeamName}</h3>
-                <span class="text-[10px] text-teal-300 font-mono">DSP Terverifikasi ({report.teamB.players.length} Pemain)</span>
+                <span class="text-[10px] text-teal-300 font-mono">DSP Terverifikasi ({(report?.teamB?.players || []).length} Pemain)</span>
               </div>
             </div>
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-400/30">
@@ -684,8 +718,8 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-teal-500/10">
-                {#each report.teamB.players as p, idx}
-                  {@const goalList = p.goals.filter(Boolean)}
+                {#each (report?.teamB?.players || []) as p, idx}
+                  {@const goalList = (p?.goals || []).filter(Boolean)}
                   <tr class="hover:bg-teal-500/5 transition {p.status === 'P' ? 'bg-teal-500/10' : ''}">
                     <td class="py-2 px-2.5 text-center font-mono font-bold text-teal-300">
                       #{p.jerseyNumber}
@@ -848,7 +882,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-300">
-            {#each report.teamA.players as p}
+            {#each (report?.teamA?.players || []) as p}
               <tr>
                 <td class="p-1 text-center font-mono font-bold border-r border-black">{p.jerseyNumber}</td>
                 <td class="p-1 font-semibold border-r border-black uppercase truncate max-w-[120px]">
@@ -859,7 +893,7 @@
                 <td class="p-1 text-center font-mono border-r border-black">
                   {p.yellowCard1Minute ? 'Y:' + p.yellowCard1Minute + "'" : ''} {p.redCardMinute ? 'R:' + p.redCardMinute + "'" : ''}
                 </td>
-                <td class="p-1 text-center font-mono font-bold">{p.goals.filter(Boolean).join(", ") || '-'}</td>
+                <td class="p-1 text-center font-mono font-bold">{(p.goals || []).filter(Boolean).join(", ") || '-'}</td>
               </tr>
             {/each}
           </tbody>
@@ -880,7 +914,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-300">
-            {#each report.teamB.players as p}
+            {#each (report?.teamB?.players || []) as p}
               <tr>
                 <td class="p-1 text-center font-mono font-bold border-r border-black">{p.jerseyNumber}</td>
                 <td class="p-1 font-semibold border-r border-black uppercase truncate max-w-[120px]">
@@ -891,7 +925,7 @@
                 <td class="p-1 text-center font-mono border-r border-black">
                   {p.yellowCard1Minute ? 'Y:' + p.yellowCard1Minute + "'" : ''} {p.redCardMinute ? 'R:' + p.redCardMinute + "'" : ''}
                 </td>
-                <td class="p-1 text-center font-mono font-bold">{p.goals.filter(Boolean).join(", ") || '-'}</td>
+                <td class="p-1 text-center font-mono font-bold">{(p.goals || []).filter(Boolean).join(", ") || '-'}</td>
               </tr>
             {/each}
           </tbody>
