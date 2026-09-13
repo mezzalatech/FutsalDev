@@ -106,18 +106,38 @@
     redCustomName = "";
   }
 
+  function matchClubName(name1?: string, name2?: string): boolean {
+    if (!name1 || !name2) return false;
+    const n1 = name1.toLowerCase().trim();
+    const n2 = name2.toLowerCase().trim();
+    if (n1 === n2 || n1.includes(n2) || n2.includes(n1)) return true;
+
+    const getCoreWords = (str: string) => 
+      str.toLowerCase()
+        .replace(/[()]/g, ' ')
+        .replace(/u-?\d+/g, ' ')
+        .replace(/\b(academy|futsal|fc|juniors|young|stars|group|official)\b/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(w => w.length >= 3);
+
+    const words1 = getCoreWords(name1);
+    const words2 = getCoreWords(name2);
+
+    return words1.some(w1 => words2.some(w2 => w1.includes(w2) || w2.includes(w1)));
+  }
+
   // Robust Roster Generator (Guarantees 12+ real or properly named squad players)
   function getTeamRoster(teamId?: string, teamName?: string, currentDspPlayers?: DSPPlayer[]): DSPPlayer[] {
     if (currentDspPlayers && currentDspPlayers.length > 0) {
       return currentDspPlayers;
     }
-    const cleanName = (teamName || "").toLowerCase().replace(/u-?\d+/g, "").trim();
+    const shortName = teamName ? teamName.split(" ")[0] : "Tim";
     
     const matched = $playersStore.filter(p => {
       if (teamId && p.teamId === teamId) return true;
       if (!p.teamName) return false;
-      const pClean = p.teamName.toLowerCase().replace(/u-?\d+/g, "").trim();
-      return pClean.includes(cleanName) || cleanName.includes(pClean);
+      return matchClubName(p.teamName, teamName);
     });
 
     if (matched.length > 0) {
@@ -136,11 +156,11 @@
       }));
     }
 
-    // Default squad template
+    // Default squad template specific to this team
     const squadNames = [
-      "Moh. Syamil Albarisith", "M. Yazid Az-Zauq", "Dzakiy Zaidan", "Nafidz Azka F.", 
-      "Aidan Ubaidillah A.", "Ibnu Pradana E.", "Dzaky Kamil", "M. Azziyyan S.", 
-      "Heru Harimurti", "Bilal Al Rahman", "Farel Aditya", "Rafi Pratama"
+      "Aris Munandar", "Fajar Pratama", "Andi Saputra", "Kevin Sanjaya", 
+      "Dimas Anggara", "Ilham Ramadhan", "Bayu Pradana", "Tegar Perkasa", 
+      "Satria Pratama", "Rizky Firmansyah", "Alif Hidayat", "Dwiki Kurniawan"
     ];
     const defaultPositions: ("GK" | "ANCHOR" | "FLANK" | "PIVOT")[] = [
       "GK", "ANCHOR", "FLANK", "PIVOT", 
@@ -151,7 +171,7 @@
     return squadNames.map((name, i): DSPPlayer => ({
       playerId: `p-${teamId || 'team'}-${i + 1}`,
       jerseyNumber: i === 0 ? 1 : i + 1,
-      fullName: name,
+      fullName: `${name} (${shortName})`,
       position: defaultPositions[i] || "FLANK",
       status: i < 5 ? "P" : "S",
       isCaptain: i === 0,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Match, OfficialMatchReport, DSPPlayer } from "../../types";
-  import { matchReportsStore, saveOfficialMatchReport, initialMatchReport, playersStore, addMatchGoalEvent, addMatchCardEvent } from "../../stores/futsal";
+  import { matchReportsStore, saveOfficialMatchReport, playersStore, addMatchGoalEvent, addMatchCardEvent } from "../../stores/futsal";
 
   export let match: Match | null = null;
   export let editable = true;
@@ -19,65 +19,119 @@
   $: homeTeamLogo = match?.homeTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
   $: awayTeamLogo = match?.awayTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
 
-  // Helper to get roster players from DSP or Fallback
+  // Core Club Matching Helper
+  function matchClubName(name1?: string, name2?: string): boolean {
+    if (!name1 || !name2) return false;
+    const n1 = name1.toLowerCase().trim();
+    const n2 = name2.toLowerCase().trim();
+    if (n1 === n2 || n1.includes(n2) || n2.includes(n1)) return true;
+
+    const getCoreWords = (str: string) => 
+      str.toLowerCase()
+        .replace(/[()]/g, ' ')
+        .replace(/u-?\d+/g, ' ')
+        .replace(/\b(academy|futsal|fc|juniors|young|stars|group|official)\b/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(w => w.length >= 3);
+
+    const words1 = getCoreWords(name1);
+    const words2 = getCoreWords(name2);
+
+    return words1.some(w1 => words2.some(w2 => w1.includes(w2) || w2.includes(w1)));
+  }
+
+  // Generate a clean squad specific to a club name with NO pre-filled cards or goals
+  function generateCleanSquad(teamName: string, prefixId: string): DSPPlayer[] {
+    const shortName = teamName ? teamName.split(' ')[0] : 'Tim';
+    const names = [
+      "Aris Munandar", "Fajar Pratama", "Andi Saputra", "Kevin Sanjaya", 
+      "Dimas Anggara", "Ilham Ramadhan", "Bayu Pradana", "Tegar Perkasa", 
+      "Satria Pratama", "Rizky Firmansyah", "Alif Hidayat", "Dwiki Kurniawan",
+      "Hendra Wijaya", "Rafi Pratama"
+    ];
+    const positions: ("GK" | "ANCHOR" | "FLANK" | "PIVOT")[] = [
+      "GK", "ANCHOR", "FLANK", "PIVOT", "FLANK",
+      "ANCHOR", "PIVOT", "FLANK", "FLANK", "PIVOT",
+      "ANCHOR", "GK", "FLANK", "PIVOT"
+    ];
+
+    return names.map((name, idx): DSPPlayer => ({
+      playerId: `p-${prefixId}-${idx + 1}`,
+      jerseyNumber: idx === 0 ? 1 : idx === 11 ? 12 : (idx + 1),
+      fullName: `${name} (${shortName})`.toUpperCase(),
+      position: positions[idx] || "FLANK",
+      status: idx < 5 ? "P" : "S",
+      isCaptain: idx === 0,
+      isGk: positions[idx] === "GK",
+      yellowCard1Minute: "",
+      yellowCard2Minute: "",
+      redCardMinute: "",
+      goals: ["", "", "", "", "", "", "", "", "", ""],
+    }));
+  }
+
+  // Helper to get roster players from DSP or Match
   function getTeamAPlayers(targetMatch: Match | null): DSPPlayer[] {
-    if (!targetMatch) return JSON.parse(JSON.stringify(initialMatchReport.teamA?.players || []));
+    if (!targetMatch) return generateCleanSquad("Tuan Rumah", "home");
     const existing = $matchReportsStore[targetMatch.id];
     const dsp = existing?.teamA || targetMatch.dspTeamA;
     if (dsp && dsp.players && dsp.players.length > 0) {
       return JSON.parse(JSON.stringify(dsp.players));
     }
     const hName = targetMatch.homeTeam?.name || "";
+    const hId = targetMatch.homeTeam?.id;
     const clubRoster = $playersStore.filter(p => 
-      p.teamId === targetMatch?.homeTeam?.id || 
-      (p.teamName && p.teamName.toLowerCase().includes(hName.toLowerCase()))
+      (hId && p.teamId === hId) || 
+      (p.teamName && matchClubName(p.teamName, hName))
     );
     if (clubRoster.length > 0) {
       return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
         playerId: p.id,
         jerseyNumber: p.jerseyNumber || (idx + 1),
         fullName: p.fullName.toUpperCase(),
-        position: p.position,
+        position: p.position || (idx === 0 ? "GK" : idx === 1 ? "ANCHOR" : idx < 4 ? "FLANK" : "PIVOT"),
         status: idx < 5 ? "P" : "S",
         isCaptain: idx === 0,
-        isGk: p.position === "GK",
+        isGk: p.position === "GK" || idx === 0,
         yellowCard1Minute: "",
         yellowCard2Minute: "",
         redCardMinute: "",
         goals: ["", "", "", "", "", "", "", "", "", ""],
       }));
     }
-    return JSON.parse(JSON.stringify(initialMatchReport.teamA?.players || []));
+    return generateCleanSquad(hName || "Tuan Rumah", "home");
   }
 
   function getTeamBPlayers(targetMatch: Match | null): DSPPlayer[] {
-    if (!targetMatch) return JSON.parse(JSON.stringify(initialMatchReport.teamB?.players || []));
+    if (!targetMatch) return generateCleanSquad("Tim Tamu", "away");
     const existing = $matchReportsStore[targetMatch.id];
     const dsp = existing?.teamB || targetMatch.dspTeamB;
     if (dsp && dsp.players && dsp.players.length > 0) {
       return JSON.parse(JSON.stringify(dsp.players));
     }
     const aName = targetMatch.awayTeam?.name || "";
+    const aId = targetMatch.awayTeam?.id;
     const clubRoster = $playersStore.filter(p => 
-      p.teamId === targetMatch?.awayTeam?.id || 
-      (p.teamName && p.teamName.toLowerCase().includes(aName.toLowerCase()))
+      (aId && p.teamId === aId) || 
+      (p.teamName && matchClubName(p.teamName, aName))
     );
     if (clubRoster.length > 0) {
       return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
         playerId: p.id,
         jerseyNumber: p.jerseyNumber || (idx + 1),
         fullName: p.fullName.toUpperCase(),
-        position: p.position,
+        position: p.position || (idx === 0 ? "GK" : idx === 1 ? "ANCHOR" : idx < 4 ? "FLANK" : "PIVOT"),
         status: idx < 5 ? "P" : "S",
         isCaptain: idx === 0,
-        isGk: p.position === "GK",
+        isGk: p.position === "GK" || idx === 0,
         yellowCard1Minute: "",
         yellowCard2Minute: "",
         redCardMinute: "",
         goals: ["", "", "", "", "", "", "", "", "", ""],
       }));
     }
-    return JSON.parse(JSON.stringify(initialMatchReport.teamB?.players || []));
+    return generateCleanSquad(aName || "Tim Tamu", "away");
   }
 
   function createInitialReport(targetMatch: Match | null): OfficialMatchReport {
@@ -91,47 +145,46 @@
     const aName = targetMatch?.awayTeam?.name || "Tim Tamu";
 
     return {
-      ...initialMatchReport,
       matchId: mId,
-      competitionTitle: targetMatch?.competitionTitle || initialMatchReport.competitionTitle,
+      competitionTitle: targetMatch?.competitionTitle || "LIGA FUTSAL AAFI 2026",
       ageCategory: targetMatch?.ageCategory || "U16",
-      venue: targetMatch?.venue || initialMatchReport.venue,
-      matchDate: targetMatch?.matchDate || initialMatchReport.matchDate,
-      referee1: existing?.referee1 || "MUKHLIS (Wasit 1)",
-      referee2: existing?.referee2 || "DANANG (Wasit 2)",
-      referee3: existing?.referee3 || "GALANG (Wasit 3)",
-      timeKeeper: existing?.timeKeeper || "HENDRA (Timekeeper)",
-      matchCommissioner: existing?.matchCommissioner || "Drs. H. Bambang Suherman",
+      venue: targetMatch?.venue || "Lapangan Futsal Resmi",
+      matchDate: targetMatch?.matchDate || new Date().toISOString().slice(0, 10),
+      referee1: existing?.referee1 || "Wasit 1 (Utama)",
+      referee2: existing?.referee2 || "Wasit 2 (Kedua)",
+      referee3: existing?.referee3 || "Wasit 3 (Ketiga)",
+      timeKeeper: existing?.timeKeeper || "Timekeeper Meja",
+      matchCommissioner: existing?.matchCommissioner || "Pengawas Pertandingan Resmi",
       score1stA: existing?.score1stA ?? Math.floor(hScore / 2),
       score2ndA: existing?.score2ndA ?? Math.ceil(hScore / 2),
       score1stB: existing?.score1stB ?? Math.floor(aScore / 2),
       score2ndB: existing?.score2ndB ?? Math.ceil(aScore / 2),
-      foulsA1: (existing?.foulsA1 && existing.foulsA1.length >= 10) ? existing.foulsA1 : [true, true, false, false, false, false, false, false, false, false],
-      foulsA2: (existing?.foulsA2 && existing.foulsA2.length >= 10) ? existing.foulsA2 : [true, false, false, false, false, false, false, false, false, false],
-      foulsB1: (existing?.foulsB1 && existing.foulsB1.length >= 10) ? existing.foulsB1 : [true, true, true, false, false, false, false, false, false, false],
-      foulsB2: (existing?.foulsB2 && existing.foulsB2.length >= 10) ? existing.foulsB2 : [true, true, false, false, false, false, false, false, false, false],
+      foulsA1: (existing?.foulsA1 && existing.foulsA1.length >= 10) ? existing.foulsA1 : [false, false, false, false, false, false, false, false, false, false],
+      foulsA2: (existing?.foulsA2 && existing.foulsA2.length >= 10) ? existing.foulsA2 : [false, false, false, false, false, false, false, false, false, false],
+      foulsB1: (existing?.foulsB1 && existing.foulsB1.length >= 10) ? existing.foulsB1 : [false, false, false, false, false, false, false, false, false, false],
+      foulsB2: (existing?.foulsB2 && existing.foulsB2.length >= 10) ? existing.foulsB2 : [false, false, false, false, false, false, false, false, false, false],
       teamA: {
-        teamId: targetMatch?.homeTeam?.id || "team-1",
+        teamId: targetMatch?.homeTeam?.id || "team-home",
         teamName: hName,
-        jerseyColor: dspA?.jerseyColor || "Putih / Hijau",
+        jerseyColor: dspA?.jerseyColor || "Warna Jersey Utama",
         gkJerseyColor: dspA?.gkJerseyColor || "Kuning Stabilo",
-        headCoach: dspA?.headCoach || targetMatch?.homeTeam?.headCoach || "Coach Yohan",
+        headCoach: dspA?.headCoach || targetMatch?.homeTeam?.headCoach || "Pelatih Kepala",
         manager: dspA?.manager || "Manajer Tim",
-        timeOut1stHalf: dspA?.timeOut1stHalf || "11'",
-        timeOut2ndHalf: dspA?.timeOut2ndHalf || "32'",
+        timeOut1stHalf: dspA?.timeOut1stHalf || "",
+        timeOut2ndHalf: dspA?.timeOut2ndHalf || "",
         isLocked: !!dspA?.isLocked,
         submittedAt: dspA?.submittedAt || "",
         players: (existing?.teamA?.players && existing.teamA.players.length > 0) ? existing.teamA.players : getTeamAPlayers(targetMatch),
       },
       teamB: {
-        teamId: targetMatch?.awayTeam?.id || "team-2",
+        teamId: targetMatch?.awayTeam?.id || "team-away",
         teamName: aName,
-        jerseyColor: dspB?.jerseyColor || "Hitam / Merah",
+        jerseyColor: dspB?.jerseyColor || "Warna Jersey Kedua",
         gkJerseyColor: dspB?.gkJerseyColor || "Biru Langit",
-        headCoach: dspB?.headCoach || targetMatch?.awayTeam?.headCoach || "Coach Ihip",
+        headCoach: dspB?.headCoach || targetMatch?.awayTeam?.headCoach || "Pelatih Kepala",
         manager: dspB?.manager || "Manajer Tim",
-        timeOut1stHalf: dspB?.timeOut1stHalf || "18'",
-        timeOut2ndHalf: dspB?.timeOut2ndHalf || "36'",
+        timeOut1stHalf: dspB?.timeOut1stHalf || "",
+        timeOut2ndHalf: dspB?.timeOut2ndHalf || "",
         isLocked: !!dspB?.isLocked,
         submittedAt: dspB?.submittedAt || "",
         players: (existing?.teamB?.players && existing.teamB.players.length > 0) ? existing.teamB.players : getTeamBPlayers(targetMatch),
