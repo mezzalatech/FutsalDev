@@ -143,6 +143,35 @@ export function addMatchGoalEvent(matchId: string, teamId: string, playerName: s
   });
 }
 
+// Action: add card event (Yellow / Red Card)
+export function addMatchCardEvent(matchId: string, teamId: string, playerName: string, cardType: "YELLOW_CARD" | "RED_CARD", minute: number) {
+  matchesStore.update(list => {
+    return list.map(m => {
+      if (m.id === matchId) {
+        const newEvents = [
+          ...(m.events || []),
+          {
+            id: "ev-" + Date.now(),
+            matchId,
+            teamId,
+            playerName,
+            eventType: cardType,
+            minute,
+          },
+        ];
+        createMatchEventApi(matchId, {
+          teamId,
+          playerId: "ply-1",
+          eventType: cardType,
+          minute,
+        });
+        return { ...m, events: newEvents };
+      }
+      return m;
+    });
+  });
+}
+
 // Action: set match status
 export function setMatchStatus(matchId: string, status: Match["status"]) {
   matchesStore.update(list => {

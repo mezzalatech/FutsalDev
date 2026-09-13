@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Match, OfficialMatchReport, DSPPlayer } from "../../types";
-  import { matchReportsStore, saveOfficialMatchReport, initialMatchReport, playersStore } from "../../stores/futsal";
+  import { matchReportsStore, saveOfficialMatchReport, initialMatchReport, playersStore, addMatchGoalEvent, addMatchCardEvent } from "../../stores/futsal";
 
   export let match: Match | null = null;
   export let editable = true;
@@ -234,6 +234,82 @@
     if (report) {
       saveOfficialMatchReport(report);
     }
+  }
+
+  let activePlayerAction: { 
+    player: DSPPlayer; 
+    teamSide: "teamA" | "teamB"; 
+    playerIndex: number;
+    teamName: string; 
+    teamId: string;
+  } | null = null;
+  let eventMinuteInput = 12;
+
+  function openPlayerAction(player: DSPPlayer, teamSide: "teamA" | "teamB", playerIndex: number) {
+    if (!isEditing) return;
+    const teamName = teamSide === "teamA" ? homeTeamName : awayTeamName;
+    const teamId = teamSide === "teamA" ? (match?.homeTeam?.id || "team-1") : (match?.awayTeam?.id || "team-2");
+    activePlayerAction = { player, teamSide, playerIndex, teamName, teamId };
+    eventMinuteInput = match?.currentMinute || 12;
+  }
+
+  function handleAddGoalFromSheet() {
+    if (!activePlayerAction || !report) return;
+    const { player, teamSide, teamId } = activePlayerAction;
+    const minute = Number(eventMinuteInput) || 1;
+    
+    // Add into player's goals array
+    const emptyIdx = player.goals.findIndex(g => !g);
+    if (emptyIdx !== -1) {
+      player.goals[emptyIdx] = String(minute);
+    } else {
+      player.goals = [...player.goals, String(minute)];
+    }
+    
+    // Increment score for that team in the report
+    if (minute <= 20) {
+      if (teamSide === "teamA") report.score1stA = Number(report.score1stA || 0) + 1;
+      else report.score1stB = Number(report.score1stB || 0) + 1;
+    } else {
+      if (teamSide === "teamA") report.score2ndA = Number(report.score2ndA || 0) + 1;
+      else report.score2ndB = Number(report.score2ndB || 0) + 1;
+    }
+
+    if (match) {
+      addMatchGoalEvent(match.id, teamId, player.fullName, minute);
+    }
+
+    handleAutoSave();
+    activePlayerAction = null;
+  }
+
+  function handleAddCardFromSheet(cardType: "YELLOW" | "RED") {
+    if (!activePlayerAction || !report) return;
+    const { player, teamSide, teamId } = activePlayerAction;
+    const minute = Number(eventMinuteInput) || 1;
+
+    if (cardType === "YELLOW") {
+      if (!player.yellowCard1Minute) player.yellowCard1Minute = String(minute);
+      else player.yellowCard2Minute = String(minute);
+      if (match) addMatchCardEvent(match.id, teamId, player.fullName, "YELLOW_CARD", minute);
+    } else {
+      player.redCardMinute = String(minute);
+      if (match) addMatchCardEvent(match.id, teamId, player.fullName, "RED_CARD", minute);
+    }
+
+    handleAutoSave();
+    activePlayerAction = null;
+  }
+
+  function handleResetPlayerEvents() {
+    if (!activePlayerAction || !report) return;
+    const { player } = activePlayerAction;
+    player.yellowCard1Minute = "";
+    player.yellowCard2Minute = "";
+    player.redCardMinute = "";
+    player.goals = ["", "", "", "", "", "", "", "", "", ""];
+    handleAutoSave();
+    activePlayerAction = null;
   }
 
   function handleFinalizeReport() {
@@ -617,16 +693,25 @@
                     </td>
 
                     <td class="py-2 px-2.5">
-                      <div class="font-bold text-white text-xs flex items-center space-x-1.5">
-                        <span class="truncate max-w-[130px]">{p.fullName}</span>
-                        {#if p.isCaptain}
-                          <span class="px-1 rounded bg-amber-400 text-navy-950 font-black text-[9px]">© C</span>
-                        {/if}
-                        {#if p.isGk || p.position === "GK"}
-                          <span class="px-1 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
-                        {/if}
-                      </div>
-                      <span class="text-[10px] text-teal-300/50 font-mono">{p.position || 'FLANK'}</span>
+                      <button 
+                        type="button" 
+                        on:click={() => openPlayerAction(p, 'teamA', idx)}
+                        class="text-left group flex flex-col"
+                      >
+                        <div class="font-bold text-white text-xs flex items-center space-x-1.5 group-hover:text-brand-300 transition">
+                          <span class="truncate max-w-[130px] group-hover:underline">{p.fullName}</span>
+                          {#if p.isCaptain}
+                            <span class="px-1 rounded bg-amber-400 text-navy-950 font-black text-[9px]">© C</span>
+                          {/if}
+                          {#if p.isGk || p.position === "GK"}
+                            <span class="px-1 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
+                          {/if}
+                          {#if isEditing}
+                            <span class="text-[9px] opacity-40 group-hover:opacity-100 text-brand-300">⚡</span>
+                          {/if}
+                        </div>
+                        <span class="text-[10px] text-teal-300/50 font-mono">{p.position || 'FLANK'}</span>
+                      </button>
                     </td>
 
                     <!-- Peran / Tag -->
@@ -652,34 +737,48 @@
                     <td class="py-2 px-2 text-center">
                       <div class="flex items-center justify-center space-x-1">
                         {#if p.yellowCard1Minute}
-                          <span class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px]" title="Kartu Kuning">
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamA', idx)} class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px] hover:scale-105 transition" title="Kartu Kuning Menit {p.yellowCard1Minute}">
                             🟨 {p.yellowCard1Minute}'
-                          </span>
+                          </button>
+                        {/if}
+                        {#if p.yellowCard2Minute}
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamA', idx)} class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px] hover:scale-105 transition" title="Kartu Kuning 2 Menit {p.yellowCard2Minute}">
+                            🟨 {p.yellowCard2Minute}'
+                          </button>
                         {/if}
                         {#if p.redCardMinute}
-                          <span class="px-1 py-0.2 rounded bg-rose-600 text-white font-bold font-mono text-[9px]" title="Kartu Merah">
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamA', idx)} class="px-1 py-0.2 rounded bg-rose-600 text-white font-bold font-mono text-[9px] hover:scale-105 transition" title="Kartu Merah Menit {p.redCardMinute}">
                             🟥 {p.redCardMinute}'
-                          </span>
+                          </button>
                         {/if}
                         {#if !p.yellowCard1Minute && !p.redCardMinute}
-                          <span class="text-teal-300/30">-</span>
+                          {#if isEditing}
+                            <button type="button" on:click={() => openPlayerAction(p, 'teamA', idx)} class="px-1 py-0.5 rounded bg-navy-900 hover:bg-amber-400/20 text-teal-300/40 hover:text-amber-300 border border-brand-500/20 text-[9px] font-bold" title="Beri Kartu">
+                              +🟨
+                            </button>
+                          {:else}
+                            <span class="text-teal-300/30">-</span>
+                          {/if}
                         {/if}
                       </div>
                     </td>
 
                     <!-- Gol -->
                     <td class="py-2 px-2 text-center">
-                      {#if goalList.length > 0}
-                        <div class="flex flex-wrap gap-1 justify-center">
-                          {#each goalList as g}
-                            <span class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold font-mono text-[9px] border border-emerald-500/30">
-                              ⚽ {g}'
-                            </span>
-                          {/each}
-                        </div>
-                      {:else}
-                        <span class="text-teal-300/30">-</span>
-                      {/if}
+                      <div class="flex flex-wrap gap-1 justify-center items-center">
+                        {#each goalList as g}
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamA', idx)} class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold font-mono text-[9px] border border-emerald-500/30 hover:scale-105 transition" title="Gol Menit {g}">
+                            ⚽ {g}'
+                          </button>
+                        {/each}
+                        {#if isEditing}
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamA', idx)} class="px-1.5 py-0.5 rounded-full bg-navy-900 hover:bg-emerald-500/20 text-teal-300/40 hover:text-emerald-300 border border-brand-500/20 text-[9px] font-bold" title="Tambah Gol">
+                            +⚽
+                          </button>
+                        {:else if goalList.length === 0}
+                          <span class="text-teal-300/30">-</span>
+                        {/if}
+                      </div>
                     </td>
 
                   </tr>
@@ -726,16 +825,25 @@
                     </td>
 
                     <td class="py-2 px-2.5">
-                      <div class="font-bold text-white text-xs flex items-center space-x-1.5">
-                        <span class="truncate max-w-[130px]">{p.fullName}</span>
-                        {#if p.isCaptain}
-                          <span class="px-1 rounded bg-amber-400 text-navy-950 font-black text-[9px]">© C</span>
-                        {/if}
-                        {#if p.isGk || p.position === "GK"}
-                          <span class="px-1 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
-                        {/if}
-                      </div>
-                      <span class="text-[10px] text-teal-300/50 font-mono">{p.position || 'FLANK'}</span>
+                      <button 
+                        type="button" 
+                        on:click={() => openPlayerAction(p, 'teamB', idx)}
+                        class="text-left group flex flex-col"
+                      >
+                        <div class="font-bold text-white text-xs flex items-center space-x-1.5 group-hover:text-teal-300 transition">
+                          <span class="truncate max-w-[130px] group-hover:underline">{p.fullName}</span>
+                          {#if p.isCaptain}
+                            <span class="px-1 rounded bg-amber-400 text-navy-950 font-black text-[9px]">© C</span>
+                          {/if}
+                          {#if p.isGk || p.position === "GK"}
+                            <span class="px-1 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
+                          {/if}
+                          {#if isEditing}
+                            <span class="text-[9px] opacity-40 group-hover:opacity-100 text-teal-300">⚡</span>
+                          {/if}
+                        </div>
+                        <span class="text-[10px] text-teal-300/50 font-mono">{p.position || 'FLANK'}</span>
+                      </button>
                     </td>
 
                     <!-- Peran / Tag -->
@@ -761,34 +869,48 @@
                     <td class="py-2 px-2 text-center">
                       <div class="flex items-center justify-center space-x-1">
                         {#if p.yellowCard1Minute}
-                          <span class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px]" title="Kartu Kuning">
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamB', idx)} class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px] hover:scale-105 transition" title="Kartu Kuning Menit {p.yellowCard1Minute}">
                             🟨 {p.yellowCard1Minute}'
-                          </span>
+                          </button>
+                        {/if}
+                        {#if p.yellowCard2Minute}
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamB', idx)} class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px] hover:scale-105 transition" title="Kartu Kuning 2 Menit {p.yellowCard2Minute}">
+                            🟨 {p.yellowCard2Minute}'
+                          </button>
                         {/if}
                         {#if p.redCardMinute}
-                          <span class="px-1 py-0.2 rounded bg-rose-600 text-white font-bold font-mono text-[9px]" title="Kartu Merah">
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamB', idx)} class="px-1 py-0.2 rounded bg-rose-600 text-white font-bold font-mono text-[9px] hover:scale-105 transition" title="Kartu Merah Menit {p.redCardMinute}">
                             🟥 {p.redCardMinute}'
-                          </span>
+                          </button>
                         {/if}
                         {#if !p.yellowCard1Minute && !p.redCardMinute}
-                          <span class="text-teal-300/30">-</span>
+                          {#if isEditing}
+                            <button type="button" on:click={() => openPlayerAction(p, 'teamB', idx)} class="px-1 py-0.5 rounded bg-navy-900 hover:bg-amber-400/20 text-teal-300/40 hover:text-amber-300 border border-teal-500/20 text-[9px] font-bold" title="Beri Kartu">
+                              +🟨
+                            </button>
+                          {:else}
+                            <span class="text-teal-300/30">-</span>
+                          {/if}
                         {/if}
                       </div>
                     </td>
 
                     <!-- Gol -->
                     <td class="py-2 px-2 text-center">
-                      {#if goalList.length > 0}
-                        <div class="flex flex-wrap gap-1 justify-center">
-                          {#each goalList as g}
-                            <span class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold font-mono text-[9px] border border-emerald-500/30">
-                              ⚽ {g}'
-                            </span>
-                          {/each}
-                        </div>
-                      {:else}
-                        <span class="text-teal-300/30">-</span>
-                      {/if}
+                      <div class="flex flex-wrap gap-1 justify-center items-center">
+                        {#each goalList as g}
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamB', idx)} class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold font-mono text-[9px] border border-emerald-500/30 hover:scale-105 transition" title="Gol Menit {g}">
+                            ⚽ {g}'
+                          </button>
+                        {/each}
+                        {#if isEditing}
+                          <button type="button" on:click={() => openPlayerAction(p, 'teamB', idx)} class="px-1.5 py-0.5 rounded-full bg-navy-900 hover:bg-emerald-500/20 text-teal-300/40 hover:text-emerald-300 border border-teal-500/20 text-[9px] font-bold" title="Tambah Gol">
+                            +⚽
+                          </button>
+                        {:else if goalList.length === 0}
+                          <span class="text-teal-300/30">-</span>
+                        {/if}
+                      </div>
                     </td>
 
                   </tr>
@@ -959,5 +1081,73 @@
     </div>
 
   </div>
+
+  <!-- Action Modal for Gol & Kartu (Fast Input) -->
+  {#if activePlayerAction}
+    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel max-w-sm w-full rounded-3xl p-5 border border-brand-500/30 shadow-2xl space-y-4 text-center animate-in fade-in zoom-in-95 duration-150">
+        <div class="flex justify-between items-center pb-2 border-b border-brand-500/15">
+          <span class="text-xs font-bold text-teal-300 font-mono">{activePlayerAction.teamName}</span>
+          <button type="button" on:click={() => activePlayerAction = null} class="w-6 h-6 rounded-lg bg-navy-900 hover:bg-navy-800 text-teal-300/60 hover:text-white font-bold text-sm flex items-center justify-center">✕</button>
+        </div>
+
+        <div class="space-y-1">
+          <div class="font-mono text-3xl font-black text-brand-300">#{activePlayerAction.player.jerseyNumber}</div>
+          <h3 class="font-bold text-white text-base font-heading">{activePlayerAction.player.fullName}</h3>
+          <p class="text-[11px] text-teal-200/70">Catat gol atau kartu pelanggaran resmi atlet:</p>
+        </div>
+
+        <!-- Input Menit Kejadian -->
+        <div class="bg-navy-900/80 p-3 rounded-2xl border border-brand-500/20 space-y-1 text-left">
+          <label class="text-[11px] font-bold text-teal-300/80 block">Menit Terjadinya Gol/Kartu:</label>
+          <div class="flex items-center space-x-2">
+            <input 
+              type="number" 
+              min="1" 
+              max="50" 
+              bind:value={eventMinuteInput} 
+              class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-1.5 text-white font-mono font-bold text-sm focus:outline-none focus:border-brand-400"
+            />
+            <span class="text-xs font-mono text-teal-300/60">Menit</span>
+          </div>
+          <span class="text-[10px] text-teal-300/40">Babak 1: 1' - 20' | Babak 2: 21' - 40'</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2 pt-1 text-xs font-bold">
+          <button 
+            type="button"
+            on:click={handleAddGoalFromSheet}
+            class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-navy-950 font-black shadow-md flex items-center justify-center space-x-1.5 transition"
+          >
+            <span>⚽ Tambah Gol (+1 Skor Tim)</span>
+          </button>
+
+          <button 
+            type="button"
+            on:click={() => handleAddCardFromSheet('YELLOW')}
+            class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-black shadow-md flex items-center justify-center space-x-1.5 transition"
+          >
+            <span>🟨 Berikan Kartu Kuning</span>
+          </button>
+
+          <button 
+            type="button"
+            on:click={() => handleAddCardFromSheet('RED')}
+            class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black shadow-md flex items-center justify-center space-x-1.5 transition"
+          >
+            <span>🟥 Berikan Kartu Merah (Ejection)</span>
+          </button>
+
+          <button 
+            type="button"
+            on:click={handleResetPlayerEvents}
+            class="w-full py-2 rounded-xl bg-navy-900 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-bold transition flex items-center justify-center space-x-1 mt-1"
+          >
+            <span>🗑️ Reset Gol & Kartu Pemain Ini</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
 
 </div>
