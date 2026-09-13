@@ -253,7 +253,7 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
             "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80",
             "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80"
           ];
-          const photoUrlVal = item.photoUrl?.trim() || item.linkFoto?.trim() || item.fotoUrl?.trim() || fallbackAvatars[i % fallbackAvatars.length];
+          const photoUrlVal = item.photoUrl?.trim() || (item as any).linkFoto?.trim() || (item as any).fotoUrl?.trim() || fallbackAvatars[i % fallbackAvatars.length];
           const driveUrlVal = item.documentDriveUrl || item.googleDriveUrl || item.linkGoogleDrive || null;
 
           // SMART UPSERT: Check if this player already exists in database
@@ -352,6 +352,8 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
             jerseyNumber: t.Optional(t.Number()),
             position: t.Optional(t.String()),
             photoUrl: t.Optional(t.String()),
+            linkFoto: t.Optional(t.String()),
+            fotoUrl: t.Optional(t.String()),
             documentDriveUrl: t.Optional(t.String()),
             googleDriveUrl: t.Optional(t.String()),
             linkGoogleDrive: t.Optional(t.String()),

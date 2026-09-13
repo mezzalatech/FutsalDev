@@ -66,11 +66,11 @@ export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
           id: insertId,
           playerId: body.playerId,
           matchId: body.matchId || null,
-          cardType: body.cardType,
+          cardType: body.cardType as "YELLOW" | "RED" | "DISQUALIFICATION",
           minute: body.minute,
           reason: body.reason,
           banMatchesCount: body.banMatchesCount || 0,
-          banStatus: body.banStatus || "ACTIVE",
+          banStatus: (body.banStatus || "ACTIVE") as "ACTIVE" | "SERVED" | "APPEALED",
         };
 
         await db.insert(disciplinaryActions).values(newRecord);

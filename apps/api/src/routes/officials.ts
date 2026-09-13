@@ -195,7 +195,7 @@ export const officialRoutes = new Elysia({ prefix: "/api/officials" })
           const created = await db
             .insert(teamOfficials)
             .values({
-              teamId: targetTeamId,
+              teamId: targetTeam?.id || "team-1",
               academyId: targetTeam?.academyId || null,
               fullName: item.fullName.trim(),
               role: item.role?.trim() || "MANAJER",
@@ -212,7 +212,7 @@ export const officialRoutes = new Elysia({ prefix: "/api/officials" })
 
           insertedList.push({
             ...created[0],
-            teamName: targetTeamName,
+            teamName: targetTeam?.name || item.teamName || "",
           });
         }
 
