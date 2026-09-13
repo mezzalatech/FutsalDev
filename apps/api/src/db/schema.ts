@@ -224,6 +224,7 @@ export const venues = sqliteTable("venues", {
   surfaceType: text("surface_type").default("Interlocking Polypropylene").notNull(),
   numberOfCourts: integer("number_of_courts").default(1).notNull(),
   pitchNames: text("pitch_names").default("[]").notNull(), // JSON string array
+  pitches: text("pitches").default("[]"), // JSON array of detailed VenuePitch objects with custom dimensions & surface
   facilities: text("facilities").default("[]").notNull(), // JSON string array
   photoUrl: text("photo_url"),
   contactPerson: text("contact_person"),

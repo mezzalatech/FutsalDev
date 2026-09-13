@@ -852,7 +852,11 @@
               class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2.5 text-white font-medium focus:outline-none focus:border-brand-400 cursor-pointer text-xs"
             >
               {#each $venuesStore as v}
-                {#if v.pitchNames && v.pitchNames.length > 0}
+                {#if v.pitches && v.pitches.length > 0}
+                  {#each v.pitches as p}
+                    <option value={`${v.name} - ${p.name}`}>{v.name} - {p.name} ({p.length}×{p.width}m • {p.surfaceType})</option>
+                  {/each}
+                {:else if v.pitchNames && v.pitchNames.length > 0}
                   {#each v.pitchNames as p}
                     <option value={`${v.name} - ${p}`}>{v.name} - {p} ({v.city})</option>
                   {/each}
@@ -866,20 +870,20 @@
             </select>
           {/if}
 
-          <!-- Quick Pitches -->
+          <!-- Quick Pitches Contextual to Selected Venue -->
           <div class="flex flex-wrap items-center gap-1.5 pt-1">
             <span class="text-[10px] text-teal-300/50 mr-1">Pilih Lapangan:</span>
-            {#each ["Lapangan 1", "Lapangan 2", "Lap. Utama", "Lap. A", "Lap. B"] as pitch}
+            {#each (($venuesStore.find(v => venue && venue.startsWith(v.name))?.pitches?.map(p => ({ name: p.name, desc: `${p.length}×${p.width}m` }))) || ($venuesStore.find(v => venue && venue.startsWith(v.name))?.pitchNames?.map(pn => ({ name: pn, desc: '' }))) || [{ name: "Lapangan 1", desc: "" }, { name: "Lapangan 2", desc: "" }, { name: "Lap. Utama", desc: "" }]) as pBtn}
               <button 
                 type="button" 
                 on:click={() => {
                   const baseVenue = venue.split(" - ")[0] || venue;
-                  venue = `${baseVenue} - ${pitch}`;
+                  venue = `${baseVenue} - ${pBtn.name}`;
                   isCustomVenue = false;
                 }}
-                class="px-2 py-0.5 rounded-md bg-navy-950 hover:bg-brand-500/20 text-[10px] text-teal-300/80 hover:text-white border border-brand-500/20 transition {venue.includes(pitch) ? 'border-brand-400 text-brand-300 bg-brand-500/15' : ''}"
+                class="px-2 py-0.5 rounded-md bg-navy-950 hover:bg-brand-500/20 text-[10px] text-teal-300/80 hover:text-white border border-brand-500/20 transition {venue.includes(pBtn.name) ? 'border-brand-400 text-brand-300 bg-brand-500/15' : ''}"
               >
-                {pitch}
+                {pBtn.name}{pBtn.desc ? ` (${pBtn.desc})` : ''}
               </button>
             {/each}
           </div>

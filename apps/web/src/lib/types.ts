@@ -32,6 +32,17 @@ export interface MasterCoachLicense {
   createdAt?: string;
 }
 
+export interface VenuePitch {
+  id: string;
+  name: string; // e.g. "Lapangan 1 (Utama)", "Lapangan 2"
+  length: number; // Panjang dalam meter (Standar Futsal: 38 - 42 m)
+  width: number;  // Lebar dalam meter (Standar Futsal: 18 - 25 m)
+  surfaceType: string; // e.g. "Vinyl Taraflex", "Interlocking Polypropylene", "Parquet Kayu", "Rumput Sintetis"
+  isIndoor?: boolean;
+  notes?: string;
+  status?: "AVAILABLE" | "MAINTENANCE";
+}
+
 export interface Venue {
   id: string;
   name: string;
@@ -40,11 +51,12 @@ export interface Venue {
   address: string;
   latitude: number;
   longitude: number;
-  length: number; // Panjang lapangan dalam meter (Standar Futsal: 38 - 42 m)
-  width: number;  // Lebar lapangan dalam meter (Standar Futsal: 18 - 25 m)
+  length: number; // Panjang lapangan default (m)
+  width: number;  // Lebar lapangan default (m)
   surfaceType: string; // e.g. "Interlocking Tile", "Vinyl Taraflex", "Parquet Kayu", "Rumput Sintetis"
   numberOfCourts: number;
   pitchNames?: string[];
+  pitches?: VenuePitch[];
   facilities: string[];
   photoUrl?: string;
   contactPerson?: string;

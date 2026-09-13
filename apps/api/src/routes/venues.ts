@@ -9,16 +9,34 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
         orderBy: [desc(venues.createdAt)],
       });
 
-      const parsed = list.map(v => ({
-        ...v,
-        latitude: Number(v.latitude) || 0,
-        longitude: Number(v.longitude) || 0,
-        length: Number(v.length) || 40,
-        width: Number(v.width) || 20,
-        numberOfCourts: Number(v.numberOfCourts) || 1,
-        pitchNames: typeof v.pitchNames === "string" ? JSON.parse(v.pitchNames || "[]") : (v.pitchNames || []),
-        facilities: typeof v.facilities === "string" ? JSON.parse(v.facilities || "[]") : (v.facilities || []),
-      }));
+      const parsed = list.map(v => {
+        let pitches = typeof v.pitches === "string" ? JSON.parse(v.pitches || "[]") : (v.pitches || []);
+        let pitchNames = typeof v.pitchNames === "string" ? JSON.parse(v.pitchNames || "[]") : (v.pitchNames || []);
+
+        if ((!pitches || pitches.length === 0) && pitchNames.length > 0) {
+          pitches = pitchNames.map((pName: string, idx: number) => ({
+            id: `pitch-${idx + 1}`,
+            name: pName,
+            length: Number(v.length) || 40,
+            width: Number(v.width) || 20,
+            surfaceType: v.surfaceType || "Interlocking Polypropylene",
+            isIndoor: true,
+            status: "AVAILABLE",
+          }));
+        }
+
+        return {
+          ...v,
+          latitude: Number(v.latitude) || 0,
+          longitude: Number(v.longitude) || 0,
+          length: Number(v.length) || 40,
+          width: Number(v.width) || 20,
+          numberOfCourts: pitches.length > 0 ? pitches.length : (Number(v.numberOfCourts) || 1),
+          pitchNames: pitchNames.length > 0 ? pitchNames : pitches.map((p: any) => p.name),
+          pitches,
+          facilities: typeof v.facilities === "string" ? JSON.parse(v.facilities || "[]") : (v.facilities || []),
+        };
+      });
 
       return { success: true, data: parsed };
     } catch (err: any) {
@@ -34,6 +52,22 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
         set.status = 404;
         return { success: false, message: "Venue / Lapangan tidak ditemukan" };
       }
+
+      let pitches = typeof item.pitches === "string" ? JSON.parse(item.pitches || "[]") : (item.pitches || []);
+      let pitchNames = typeof item.pitchNames === "string" ? JSON.parse(item.pitchNames || "[]") : (item.pitchNames || []);
+
+      if ((!pitches || pitches.length === 0) && pitchNames.length > 0) {
+        pitches = pitchNames.map((pName: string, idx: number) => ({
+          id: `pitch-${idx + 1}`,
+          name: pName,
+          length: Number(item.length) || 40,
+          width: Number(item.width) || 20,
+          surfaceType: item.surfaceType || "Interlocking Polypropylene",
+          isIndoor: true,
+          status: "AVAILABLE",
+        }));
+      }
+
       return {
         success: true,
         data: {
@@ -42,8 +76,9 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
           longitude: Number(item.longitude) || 0,
           length: Number(item.length) || 40,
           width: Number(item.width) || 20,
-          numberOfCourts: Number(item.numberOfCourts) || 1,
-          pitchNames: typeof item.pitchNames === "string" ? JSON.parse(item.pitchNames || "[]") : (item.pitchNames || []),
+          numberOfCourts: pitches.length > 0 ? pitches.length : (Number(item.numberOfCourts) || 1),
+          pitchNames: pitchNames.length > 0 ? pitchNames : pitches.map((p: any) => p.name),
+          pitches,
           facilities: typeof item.facilities === "string" ? JSON.parse(item.facilities || "[]") : (item.facilities || []),
         },
       };
@@ -57,6 +92,16 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
     async ({ body, set }) => {
       try {
         const insertId = body.id || crypto.randomUUID();
+        const incomingPitches = Array.isArray(body.pitches) ? body.pitches : [];
+        const derivedPitchNames = incomingPitches.length > 0 
+          ? incomingPitches.map((p: any) => p.name || "Lapangan")
+          : (body.pitchNames || ["Lapangan 1"]);
+        const count = incomingPitches.length > 0 ? incomingPitches.length : (Number(body.numberOfCourts) || 1);
+
+        const primaryLength = incomingPitches[0]?.length || Number(body.length) || 40;
+        const primaryWidth = incomingPitches[0]?.width || Number(body.width) || 20;
+        const primarySurface = incomingPitches[0]?.surfaceType || body.surfaceType?.trim() || "Interlocking Polypropylene";
+
         const created = await db
           .insert(venues)
           .values({
@@ -67,11 +112,12 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
             address: body.address.trim(),
             latitude: String(body.latitude ?? 0),
             longitude: String(body.longitude ?? 0),
-            length: Number(body.length) || 40,
-            width: Number(body.width) || 20,
-            surfaceType: body.surfaceType?.trim() || "Interlocking Polypropylene",
-            numberOfCourts: Number(body.numberOfCourts) || 1,
-            pitchNames: JSON.stringify(body.pitchNames || ["Lapangan 1"]),
+            length: primaryLength,
+            width: primaryWidth,
+            surfaceType: primarySurface,
+            numberOfCourts: count,
+            pitchNames: JSON.stringify(derivedPitchNames),
+            pitches: JSON.stringify(incomingPitches),
             facilities: JSON.stringify(body.facilities || []),
             photoUrl: body.photoUrl?.trim() || null,
             contactPerson: body.contactPerson?.trim() || null,
@@ -83,8 +129,12 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
 
         return {
           success: true,
-          message: "Venue berhasil ditambahkan ke database",
-          data: created[0],
+          message: "Venue dan daftar lapangan berhasil ditambahkan",
+          data: {
+            ...created[0],
+            pitchNames: derivedPitchNames,
+            pitches: incomingPitches,
+          },
         };
       } catch (err: any) {
         set.status = 500;
@@ -105,6 +155,7 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
         surfaceType: t.Optional(t.String()),
         numberOfCourts: t.Optional(t.Number()),
         pitchNames: t.Optional(t.Array(t.String())),
+        pitches: t.Optional(t.Array(t.Any())),
         facilities: t.Optional(t.Array(t.String())),
         photoUrl: t.Optional(t.Union([t.String(), t.Null()])),
         contactPerson: t.Optional(t.Union([t.String(), t.Null()])),
@@ -137,14 +188,27 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
         if (body.length !== undefined) updateData.length = Number(body.length);
         if (body.width !== undefined) updateData.width = Number(body.width);
         if (body.surfaceType !== undefined) updateData.surfaceType = body.surfaceType.trim();
-        if (body.numberOfCourts !== undefined) updateData.numberOfCourts = Number(body.numberOfCourts);
-        if (body.pitchNames !== undefined) updateData.pitchNames = JSON.stringify(body.pitchNames);
         if (body.facilities !== undefined) updateData.facilities = JSON.stringify(body.facilities);
         if (body.photoUrl !== undefined) updateData.photoUrl = body.photoUrl;
         if (body.contactPerson !== undefined) updateData.contactPerson = body.contactPerson;
         if (body.phone !== undefined) updateData.phone = body.phone;
         if (body.googleMapsUrl !== undefined) updateData.googleMapsUrl = body.googleMapsUrl;
         if (body.status !== undefined) updateData.status = body.status;
+
+        if (body.pitches !== undefined) {
+          const pitchesList = Array.isArray(body.pitches) ? body.pitches : [];
+          updateData.pitches = JSON.stringify(pitchesList);
+          if (pitchesList.length > 0) {
+            updateData.numberOfCourts = pitchesList.length;
+            updateData.pitchNames = JSON.stringify(pitchesList.map((p: any) => p.name || "Lapangan"));
+            if (pitchesList[0]?.length) updateData.length = Number(pitchesList[0].length);
+            if (pitchesList[0]?.width) updateData.width = Number(pitchesList[0].width);
+            if (pitchesList[0]?.surfaceType) updateData.surfaceType = pitchesList[0].surfaceType;
+          }
+        } else if (body.pitchNames !== undefined) {
+          updateData.pitchNames = JSON.stringify(body.pitchNames);
+          if (body.numberOfCourts !== undefined) updateData.numberOfCourts = Number(body.numberOfCourts);
+        }
 
         const updated = await db
           .update(venues)
@@ -154,7 +218,7 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
 
         return {
           success: true,
-          message: "Data venue berhasil diperbarui",
+          message: "Data venue & spesifikasi lapangan berhasil diperbarui",
           data: updated[0],
         };
       } catch (err: any) {
@@ -175,6 +239,7 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
         surfaceType: t.Optional(t.String()),
         numberOfCourts: t.Optional(t.Number()),
         pitchNames: t.Optional(t.Array(t.String())),
+        pitches: t.Optional(t.Array(t.Any())),
         facilities: t.Optional(t.Array(t.String())),
         photoUrl: t.Optional(t.Union([t.String(), t.Null()])),
         contactPerson: t.Optional(t.Union([t.String(), t.Null()])),

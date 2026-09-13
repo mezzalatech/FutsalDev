@@ -1,6 +1,6 @@
 <script lang="ts">
   import { venuesStore, matchesStore, competitionsStore, createVenue, updateVenue, deleteVenue } from "$lib/stores/futsal";
-  import type { Venue } from "$lib/types";
+  import type { Venue, VenuePitch } from "$lib/types";
 
   // Search & Filter State
   let searchQuery = "";
@@ -16,6 +16,7 @@
   let isDeleteModalOpen = false;
   let selectedVenue: Venue | null = null;
   let venueToDelete: Venue | null = null;
+  let activeDetailPitchIndex = 0;
 
   // Form State for Add / Edit
   let formId = "";
@@ -25,12 +26,6 @@
   let formAddress = "";
   let formLatitude = -1.828514;
   let formLongitude = 116.143821;
-  let formLength = 40;
-  let formWidth = 20;
-  let formSurfaceType = "Interlocking Polypropylene";
-  let formNumberOfCourts = 2;
-  let formPitchNames = ["Lapangan 1", "Lapangan 2"];
-  let formNewPitchName = "";
   let formFacilities: string[] = [
     "Tribun Penonton",
     "Papan Skor Digital",
@@ -42,6 +37,12 @@
   let formContactPerson = "";
   let formPhone = "";
   let formStatus: "AKTIF" | "MAINTENANCE" | "TIDAK_AKTIF" = "AKTIF";
+
+  // Multi-Pitch Management State
+  let formPitches: VenuePitch[] = [
+    { id: "p-1", name: "Lapangan 1 (Utama)", length: 40, width: 20, surfaceType: "Interlocking Polypropylene", isIndoor: true, notes: "Standar Utama Pertandingan", status: "AVAILABLE" },
+    { id: "p-2", name: "Lapangan 2", length: 38, width: 18, surfaceType: "Vinyl Taraflex", isIndoor: true, notes: "Court B", status: "AVAILABLE" }
+  ];
 
   const availableFacilitiesList = [
     "Tribun Penonton",
@@ -66,29 +67,93 @@
     "Semen Halus"
   ];
 
+  // Dimension Category Evaluation
+  function getDimensionBadge(length: number, width: number): { label: string; color: string; desc: string } {
+    const l = Number(length) || 40;
+    const w = Number(width) || 20;
+    if (l >= 42 && w >= 22) {
+      return { label: "FIFA International Match", color: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40", desc: "Sesuai regulasi resmi FIFA Futsal World Cup (42m × 22m)" };
+    }
+    if (l >= 38 && w >= 18) {
+      return { label: "Standar Nasional (FFI / AAFI)", color: "bg-brand-500/20 text-brand-300 border-brand-500/40", desc: "Standar Resmi Liga & Kejurnas Futsal Indonesia (38-42m × 18-25m)" };
+    }
+    if (l >= 30 && w >= 15) {
+      return { label: "Standar Usia Dini / Akademi", color: "bg-amber-500/20 text-amber-300 border-amber-500/40", desc: "Ukuran ideal pembinaan usia dini (KU 10 - KU 13)" };
+    }
+    return { label: "Mini Futsal / Latihan", color: "bg-purple-500/20 text-purple-300 border-purple-400/40", desc: "Ukuran latihan non-kompetisi resmi" };
+  }
+
+  // Pitch Helpers
+  function addPitchToForm() {
+    const num = formPitches.length + 1;
+    formPitches = [
+      ...formPitches,
+      {
+        id: `p-${Date.now()}-${num}`,
+        name: `Lapangan ${num}`,
+        length: 40,
+        width: 20,
+        surfaceType: "Interlocking Polypropylene",
+        isIndoor: true,
+        notes: "",
+        status: "AVAILABLE",
+      }
+    ];
+  }
+
+  function removePitchFromForm(index: number) {
+    if (formPitches.length <= 1) {
+      alert("Venue harus memiliki minimal 1 lapangan!");
+      return;
+    }
+    formPitches = formPitches.filter((_, i) => i !== index);
+  }
+
+  function duplicatePitchInForm(index: number) {
+    const src = formPitches[index];
+    const num = formPitches.length + 1;
+    formPitches = [
+      ...formPitches,
+      {
+        ...src,
+        id: `p-${Date.now()}-${num}`,
+        name: `${src.name} (Copy)`,
+      }
+    ];
+  }
+
+  function applyPresetToPitch(index: number, len: number, wid: number, surf?: string) {
+    formPitches = formPitches.map((p, i) => {
+      if (i === index) {
+        return {
+          ...p,
+          length: len,
+          width: wid,
+          surfaceType: surf || p.surfaceType,
+        };
+      }
+      return p;
+    });
+  }
+
   // Unique Cities for Filter
   $: uniqueCities = Array.from(new Set($venuesStore.map(v => v.city))).filter(Boolean).sort();
 
   // Filtered Venues
   $: filteredVenues = $venuesStore.filter(v => {
-    // Search Query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchName = v.name.toLowerCase().includes(q);
       const matchCity = v.city.toLowerCase().includes(q);
       const matchAddr = v.address.toLowerCase().includes(q);
       const matchPic = (v.contactPerson && v.contactPerson.toLowerCase().includes(q)) || false;
-      const matchSurface = v.surfaceType.toLowerCase().includes(q);
-      if (!matchName && !matchCity && !matchAddr && !matchPic && !matchSurface) return false;
+      const matchSurface = (v.surfaceType && v.surfaceType.toLowerCase().includes(q)) || (v.pitches && v.pitches.some(p => p.surfaceType.toLowerCase().includes(q)));
+      const matchPitch = (v.pitches && v.pitches.some(p => p.name.toLowerCase().includes(q))) || (v.pitchNames && v.pitchNames.some(p => p.toLowerCase().includes(q)));
+      if (!matchName && !matchCity && !matchAddr && !matchPic && !matchSurface && !matchPitch) return false;
     }
 
-    // City Filter
     if (selectedCityFilter !== "ALL" && v.city !== selectedCityFilter) return false;
-
-    // Surface Filter
-    if (selectedSurfaceFilter !== "ALL" && v.surfaceType !== selectedSurfaceFilter) return false;
-
-    // Status Filter
+    if (selectedSurfaceFilter !== "ALL" && v.surfaceType !== selectedSurfaceFilter && (!v.pitches || !v.pitches.some(p => p.surfaceType === selectedSurfaceFilter))) return false;
     if (selectedStatusFilter !== "ALL" && v.status !== selectedStatusFilter) return false;
 
     return true;
@@ -96,8 +161,13 @@
 
   // KPI Metrics
   $: totalVenues = $venuesStore.length;
-  $: totalPitches = $venuesStore.reduce((acc, v) => acc + (Number(v.numberOfCourts) || 1), 0);
-  $: fifaStandardVenues = $venuesStore.filter(v => v.length >= 38 && v.width >= 18).length;
+  $: totalPitches = $venuesStore.reduce((acc, v) => acc + (v.pitches?.length || Number(v.numberOfCourts) || 1), 0);
+  $: fifaStandardVenues = $venuesStore.filter(v => {
+    if (v.pitches && v.pitches.length > 0) {
+      return v.pitches.some(p => p.length >= 38 && p.width >= 18);
+    }
+    return v.length >= 38 && v.width >= 18;
+  }).length;
   $: activeVenuesCount = $venuesStore.filter(v => v.status === "AKTIF").length;
 
   function openCreateModal() {
@@ -108,12 +178,6 @@
     formAddress = "";
     formLatitude = -1.8285;
     formLongitude = 116.1438;
-    formLength = 40;
-    formWidth = 20;
-    formSurfaceType = "Interlocking Polypropylene";
-    formNumberOfCourts = 2;
-    formPitchNames = ["Lapangan 1", "Lapangan 2"];
-    formNewPitchName = "";
     formFacilities = [
       "Tribun Penonton",
       "Papan Skor Digital",
@@ -125,6 +189,10 @@
     formContactPerson = "";
     formPhone = "";
     formStatus = "AKTIF";
+    formPitches = [
+      { id: "p-1", name: "Lapangan 1 (Utama)", length: 42, width: 22, surfaceType: "Vinyl Taraflex", isIndoor: true, notes: "Standar FIFA / Nasional", status: "AVAILABLE" },
+      { id: "p-2", name: "Lapangan 2", length: 38, width: 18, surfaceType: "Interlocking Polypropylene", isIndoor: true, notes: "Interlock Tile", status: "AVAILABLE" },
+    ];
     isCreateModalOpen = true;
   }
 
@@ -137,41 +205,43 @@
     formAddress = v.address;
     formLatitude = v.latitude;
     formLongitude = v.longitude;
-    formLength = v.length;
-    formWidth = v.width;
-    formSurfaceType = v.surfaceType;
-    formNumberOfCourts = v.numberOfCourts;
-    formPitchNames = v.pitchNames && v.pitchNames.length > 0 ? [...v.pitchNames] : [`Lapangan 1`];
-    formNewPitchName = "";
     formFacilities = v.facilities ? [...v.facilities] : [];
     formPhotoUrl = v.photoUrl || "https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80";
     formContactPerson = v.contactPerson || "";
     formPhone = v.phone || "";
     formStatus = v.status || "AKTIF";
+
+    if (v.pitches && v.pitches.length > 0) {
+      formPitches = v.pitches.map(p => ({ ...p }));
+    } else if (v.pitchNames && v.pitchNames.length > 0) {
+      formPitches = v.pitchNames.map((name, i) => ({
+        id: `p-${i + 1}`,
+        name,
+        length: Number(v.length) || 40,
+        width: Number(v.width) || 20,
+        surfaceType: v.surfaceType || "Interlocking Polypropylene",
+        isIndoor: true,
+        notes: "",
+        status: "AVAILABLE",
+      }));
+    } else {
+      formPitches = [
+        { id: "p-1", name: "Lapangan 1", length: Number(v.length) || 40, width: Number(v.width) || 20, surfaceType: v.surfaceType || "Interlocking Polypropylene", isIndoor: true, status: "AVAILABLE" }
+      ];
+    }
+
     isEditModalOpen = true;
   }
 
   function openDetailModal(v: Venue) {
     selectedVenue = v;
+    activeDetailPitchIndex = 0;
     isDetailModalOpen = true;
   }
 
   function openDeleteModal(v: Venue) {
     venueToDelete = v;
     isDeleteModalOpen = true;
-  }
-
-  function handleAddPitchName() {
-    if (formNewPitchName.trim() && !formPitchNames.includes(formNewPitchName.trim())) {
-      formPitchNames = [...formPitchNames, formNewPitchName.trim()];
-      formNumberOfCourts = formPitchNames.length;
-      formNewPitchName = "";
-    }
-  }
-
-  function handleRemovePitchName(pitch: string) {
-    formPitchNames = formPitchNames.filter(p => p !== pitch);
-    formNumberOfCourts = Math.max(1, formPitchNames.length);
   }
 
   function toggleFacility(fac: string) {
@@ -188,6 +258,7 @@
       return;
     }
 
+    const primaryPitch = formPitches[0] || { length: 40, width: 20, surfaceType: "Interlocking Polypropylene" };
     const newVenue: Venue = {
       id: formId || "ven-" + Date.now(),
       name: formName.trim(),
@@ -196,11 +267,12 @@
       address: formAddress.trim(),
       latitude: Number(formLatitude) || 0,
       longitude: Number(formLongitude) || 0,
-      length: Number(formLength) || 40,
-      width: Number(formWidth) || 20,
-      surfaceType: formSurfaceType,
-      numberOfCourts: Number(formNumberOfCourts) || 1,
-      pitchNames: formPitchNames.length > 0 ? formPitchNames : ["Lap. Utama"],
+      length: Number(primaryPitch.length) || 40,
+      width: Number(primaryPitch.width) || 20,
+      surfaceType: primaryPitch.surfaceType || "Interlocking Polypropylene",
+      numberOfCourts: formPitches.length,
+      pitchNames: formPitches.map(p => p.name),
+      pitches: formPitches,
       facilities: formFacilities,
       photoUrl: formPhotoUrl.trim() || undefined,
       contactPerson: formContactPerson.trim() || undefined,
@@ -221,6 +293,7 @@
       return;
     }
 
+    const primaryPitch = formPitches[0] || { length: 40, width: 20, surfaceType: "Interlocking Polypropylene" };
     const updatedVenue: Venue = {
       ...selectedVenue,
       name: formName.trim(),
@@ -229,11 +302,12 @@
       address: formAddress.trim(),
       latitude: Number(formLatitude) || 0,
       longitude: Number(formLongitude) || 0,
-      length: Number(formLength) || 40,
-      width: Number(formWidth) || 20,
-      surfaceType: formSurfaceType,
-      numberOfCourts: Number(formNumberOfCourts) || 1,
-      pitchNames: formPitchNames.length > 0 ? formPitchNames : ["Lap. Utama"],
+      length: Number(primaryPitch.length) || 40,
+      width: Number(primaryPitch.width) || 20,
+      surfaceType: primaryPitch.surfaceType || "Interlocking Polypropylene",
+      numberOfCourts: formPitches.length,
+      pitchNames: formPitches.map(p => p.name),
+      pitches: formPitches,
       facilities: formFacilities,
       photoUrl: formPhotoUrl.trim() || undefined,
       contactPerson: formContactPerson.trim() || undefined,
@@ -253,21 +327,7 @@
       venueToDelete = null;
     }
   }
-
-  // Dimension Category Evaluation
-  function getDimensionBadge(length: number, width: number): { label: string; color: string; desc: string } {
-    if (length >= 38 && length <= 42 && width >= 20 && width <= 25) {
-      return { label: "FIFA International Match", color: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40", desc: "Sesuai regulasi resmi FIFA Futsal World Cup" };
-    }
-    if (length >= 38 && width >= 18) {
-      return { label: "Standar Nasional (FFI / AAFI)", color: "bg-brand-500/20 text-brand-300 border-brand-500/40", desc: "Standar Liga & Kejurnas Futsal Indonesia" };
-    }
-    return { label: "Standar Lapangan Grassroots", color: "bg-amber-500/20 text-amber-300 border-amber-500/40", desc: "Cocok untuk pembinaan usia dini & festival" };
-  }
-
-  $: formDimensionEval = getDimensionBadge(formLength, formWidth);
 </script>
-
 
 <div class="space-y-6">
   
@@ -283,7 +343,7 @@
         Database Venue & Lapangan Futsal
       </h1>
       <p class="text-xs sm:text-sm text-teal-200/70 mt-1 max-w-2xl">
-        Manajemen lengkap data arena, koordinat GPS (Latitude / Longitude), dimensi ukuran standar nasional/FIFA, spesifikasi lantai, serta fasilitas lapangan untuk penjadwalan kompetisi.
+        Manajemen lengkap arena dan lapangan futsal multi-court. Setiap venue dapat memiliki 2 atau lebih lapangan dengan dimensi panjang × lebar serta jenis lantai berbeda.
       </p>
     </div>
 
@@ -298,19 +358,19 @@
     </div>
   </div>
 
-  <!-- KPI Metric Cards -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+  <!-- KPI Metric Summary -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="glass-panel p-5 rounded-3xl border border-brand-500/20 relative overflow-hidden group hover:border-brand-400/50 transition">
       <div class="flex justify-between items-start">
         <div>
-          <span class="text-[11px] font-bold text-teal-200/60 uppercase tracking-wider">Total GOR & Arena</span>
+          <span class="text-[11px] font-bold text-teal-200/60 uppercase tracking-wider">Total Venue Arena</span>
           <div class="text-2xl sm:text-3xl font-black text-white font-heading mt-1">{totalVenues}</div>
         </div>
         <span class="p-3 rounded-2xl bg-brand-500/15 text-brand-300 text-xl border border-brand-500/30">🏟️</span>
       </div>
-      <div class="text-[11px] text-teal-300/60 mt-3 flex items-center space-x-1">
-        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span>{activeVenuesCount} Venue Status Aktif</span>
+      <div class="text-[11px] text-brand-300/70 mt-3 flex items-center space-x-1.5">
+        <span>🟢</span>
+        <span>{activeVenuesCount} Venue Aktif Beroperasi</span>
       </div>
     </div>
 
@@ -323,7 +383,7 @@
         <span class="p-3 rounded-2xl bg-emerald-500/15 text-emerald-300 text-xl border border-emerald-500/30">⚽</span>
       </div>
       <div class="text-[11px] text-emerald-300/70 mt-3">
-        Kapasitas Pertandingan Serentak
+        Kapasitas Multi-Lapangan Terpadu
       </div>
     </div>
 
@@ -343,7 +403,7 @@
     <div class="glass-panel p-5 rounded-3xl border border-brand-500/20 relative overflow-hidden group hover:border-brand-400/50 transition">
       <div class="flex justify-between items-start">
         <div>
-          <span class="text-[11px] font-bold text-teal-200/60 uppercase tracking-wider">Sebaran Kota & Daerah</span>
+          <span class="text-[11px] font-bold text-teal-200/60 uppercase tracking-wider">Sebaran Kota & Wilayah</span>
           <div class="text-2xl sm:text-3xl font-black text-purple-300 font-heading mt-1">{uniqueCities.length}</div>
         </div>
         <span class="p-3 rounded-2xl bg-purple-500/15 text-purple-300 text-xl border border-purple-500/30">📍</span>
@@ -363,7 +423,7 @@
       <input 
         type="text" 
         bind:value={searchQuery}
-        placeholder="Cari nama venue, kota, alamat, atau PIC..."
+        placeholder="Cari venue, lapangan, kota, atau lantai..."
         class="w-full bg-navy-950 border border-brand-500/30 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-teal-300/40 focus:outline-none focus:border-brand-400"
       />
       {#if searchQuery}
@@ -445,7 +505,9 @@
       {/if}
 
       {#each filteredVenues as venue}
-        {@const dimBadge = getDimensionBadge(venue.length, venue.width)}
+        {@const primaryLength = venue.pitches?.[0]?.length || venue.length}
+        {@const primaryWidth = venue.pitches?.[0]?.width || venue.width}
+        {@const dimBadge = getDimensionBadge(primaryLength, primaryWidth)}
         <div class="glass-panel rounded-3xl border border-brand-500/20 hover:border-brand-400/50 transition-all duration-300 flex flex-col justify-between overflow-hidden group shadow-xl">
           
           <!-- Venue Photo & Top Badges -->
@@ -463,14 +525,14 @@
                 {venue.status}
               </span>
               <span class="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-navy-950/80 text-brand-300 border border-brand-400/30 backdrop-blur-md">
-                {venue.numberOfCourts} Lapangan
+                {venue.pitches?.length || venue.numberOfCourts} Lapangan
               </span>
             </div>
 
             <!-- Dimension Badge Top Right -->
             <div class="absolute top-3 right-3">
               <span class="px-2.5 py-1 rounded-xl text-[10px] font-black bg-navy-950/90 text-white border border-brand-500/40 font-mono shadow-lg">
-                📐 {venue.length}m × {venue.width}m
+                📐 {primaryLength}m × {primaryWidth}m
               </span>
             </div>
 
@@ -494,42 +556,34 @@
                 {venue.address}
               </p>
 
-              <!-- Dimension & Surface Specs -->
-              <div class="p-3 rounded-2xl bg-navy-950/80 border border-brand-500/20 space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-teal-300/70 font-semibold">Tipe Lantai:</span>
-                  <span class="font-bold text-white font-mono">{venue.surfaceType}</span>
+              <!-- Multi-Pitch Breakdown Card -->
+              {#if venue.pitches && venue.pitches.length > 0}
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between text-[10px] font-bold text-teal-300/70 uppercase tracking-wider">
+                    <span>Daftar Lapangan & Ukuran:</span>
+                    <span class="text-brand-300">{venue.pitches.length} Court</span>
+                  </div>
+                  <div class="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto custom-scrollbar pr-1">
+                    {#each venue.pitches as pitch}
+                      <div class="p-2 rounded-xl bg-navy-950/90 border border-brand-500/20 flex items-center justify-between text-xs">
+                        <div class="min-w-0 pr-2">
+                          <div class="font-bold text-white text-xs truncate flex items-center space-x-1">
+                            <span>⚽</span>
+                            <span>{pitch.name}</span>
+                          </div>
+                          <div class="text-[10px] text-teal-300/60 truncate mt-0.5">
+                            {pitch.surfaceType} • {pitch.isIndoor ? 'Indoor' : 'Outdoor'}
+                          </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <div class="font-mono font-bold text-brand-300 text-xs">{pitch.length}m × {pitch.width}m</div>
+                          <div class="text-[9px] text-teal-300/50 font-mono">{pitch.length * pitch.width} m²</div>
+                        </div>
+                      </div>
+                    {/each}
+                  </div>
                 </div>
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-teal-300/70 font-semibold">Luas Lapangan:</span>
-                  <span class="font-bold text-brand-300 font-mono">{venue.length * venue.width} m²</span>
-                </div>
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-teal-300/70 font-semibold">Regulasi:</span>
-                  <span class="text-[10px] px-2 py-0.5 rounded-lg border font-bold {dimBadge.color}">
-                    {dimBadge.label}
-                  </span>
-                </div>
-              </div>
-
-              <!-- GPS Coordinates & Google Maps Link -->
-              <div class="flex items-center justify-between text-xs bg-brand-500/10 p-2.5 rounded-xl border border-brand-500/20">
-                <div class="font-mono text-[11px] text-teal-200">
-                  <span class="text-teal-400/60">Lat:</span> {venue.latitude.toFixed(4)}, <span class="text-teal-400/60">Lng:</span> {venue.longitude.toFixed(4)}
-                </div>
-                <a 
-                  href={venue.googleMapsUrl || `https://maps.google.com/?q=${venue.latitude},${venue.longitude}`}
-                  target="_blank" 
-                  rel="noreferrer"
-                  class="text-[11px] font-bold text-brand-300 hover:text-white flex items-center space-x-1 underline"
-                >
-                  <span>Buka Maps</span>
-                  <span>↗</span>
-                </a>
-              </div>
-
-              <!-- Pitches Available -->
-              {#if venue.pitchNames && venue.pitchNames.length > 0}
+              {:else if venue.pitchNames && venue.pitchNames.length > 0}
                 <div class="space-y-1">
                   <span class="text-[10px] font-bold text-teal-300/60 uppercase tracking-wider">Daftar Lapangan / Pitch:</span>
                   <div class="flex flex-wrap gap-1">
@@ -541,6 +595,22 @@
                   </div>
                 </div>
               {/if}
+
+              <!-- GPS Coordinates & Google Maps Link -->
+              <div class="flex items-center justify-between text-xs bg-brand-500/10 p-2.5 rounded-xl border border-brand-500/20">
+                <div class="font-mono text-[11px] text-teal-200">
+                  <span class="text-teal-400/60">Lat:</span> {venue.latitude.toFixed(4)}, <span class="text-teal-400/60">Lng:</span> {venue.longitude.toFixed(4)}
+                </div>
+                <a 
+                  href={venue.googleMapsUrl || `https://maps.google.com/?q=${venue.latitude},${venue.longitude}`} 
+                  target="_blank" 
+                  rel="noreferrer"
+                  class="text-[11px] font-bold text-brand-300 hover:text-white flex items-center space-x-1 underline"
+                >
+                  <span>Buka Maps</span>
+                  <span>↗</span>
+                </a>
+              </div>
 
               <!-- Facilities Badges -->
               {#if venue.facilities && venue.facilities.length > 0}
@@ -568,7 +638,7 @@
                 on:click={() => openDetailModal(venue)}
                 class="text-xs font-bold text-teal-300 hover:text-white flex items-center space-x-1"
               >
-                <span>🔍 Detail Arena</span>
+                <span>🔍 Detail & Blueprint</span>
               </button>
 
               <div class="flex items-center space-x-1.5">
@@ -603,9 +673,9 @@
           <thead class="bg-navy-900/90 text-[10px] font-black uppercase tracking-wider text-teal-300 border-b border-brand-500/20 font-heading">
             <tr>
               <th class="p-4">Nama Venue & Lokasi</th>
-              <th class="p-4">Dimensi & Lantai</th>
+              <th class="p-4">Daftar Lapangan & Ukuran Masing-Masing</th>
               <th class="p-4">Koordinat GPS</th>
-              <th class="p-4">Jumlah Lapangan</th>
+              <th class="p-4">Total Court</th>
               <th class="p-4">Penanggung Jawab (PIC)</th>
               <th class="p-4 text-center">Status</th>
               <th class="p-4 text-right">Aksi</th>
@@ -621,7 +691,6 @@
             {/if}
 
             {#each filteredVenues as v}
-              {@const dimBadge = getDimensionBadge(v.length, v.width)}
               <tr class="hover:bg-brand-500/5 transition">
                 <td class="p-4">
                   <div class="flex items-center space-x-3">
@@ -635,13 +704,22 @@
                 </td>
 
                 <td class="p-4">
-                  <div class="space-y-0.5">
-                    <div class="font-mono font-bold text-brand-300">{v.length}m × {v.width}m ({v.length * v.width} m²)</div>
-                    <div class="text-[10px] text-teal-200">{v.surfaceType}</div>
-                    <span class="inline-block text-[9px] px-1.5 py-0.5 rounded border font-bold {dimBadge.color}">
-                      {dimBadge.label}
-                    </span>
-                  </div>
+                  {#if v.pitches && v.pitches.length > 0}
+                    <div class="space-y-1">
+                      {#each v.pitches as p}
+                        <div class="text-[11px] flex items-center space-x-1.5">
+                          <span class="font-bold text-white">{p.name}:</span>
+                          <span class="font-mono text-brand-300 font-bold">{p.length}×{p.width}m</span>
+                          <span class="text-teal-400/60 text-[10px]">({p.surfaceType})</span>
+                        </div>
+                      {/each}
+                    </div>
+                  {:else}
+                    <div class="space-y-0.5">
+                      <div class="font-mono font-bold text-brand-300">{v.length}m × {v.width}m</div>
+                      <div class="text-[10px] text-teal-200">{v.surfaceType}</div>
+                    </div>
+                  {/if}
                 </td>
 
                 <td class="p-4 font-mono text-[11px]">
@@ -657,7 +735,7 @@
                 </td>
 
                 <td class="p-4">
-                  <div class="font-bold text-white">{v.numberOfCourts} Lapangan</div>
+                  <div class="font-bold text-white">{v.pitches?.length || v.numberOfCourts} Lapangan</div>
                   <div class="text-[10px] text-teal-300/60 line-clamp-1">
                     {v.pitchNames?.join(", ") || "-"}
                   </div>
@@ -702,87 +780,84 @@
     </div>
   {/if}
 
-  <!-- Modal: Tambah Venue Baru -->
+  <!-- Modal: Tambah Venue Baru (Multi-Pitch) -->
   {#if isCreateModalOpen}
-    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div class="glass-panel max-w-3xl w-full rounded-3xl p-6 sm:p-8 border border-brand-500/30 shadow-2xl space-y-5 text-slate-100 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+      <div class="w-full max-w-4xl bg-navy-950/95 border border-brand-500/30 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-slate-100">
         
         <!-- Header -->
-        <div class="flex justify-between items-center pb-3 border-b border-brand-500/15">
-          <div class="flex items-center space-x-2.5">
-            <span class="p-2.5 rounded-2xl bg-brand-500/15 text-brand-300 text-lg border border-brand-500/30">🏟️</span>
+        <header class="px-6 py-4 border-b border-brand-500/20 bg-gradient-to-r from-navy-900/90 via-navy-950/90 to-navy-900/90 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-3.5">
+            <span class="w-10 h-10 rounded-2xl bg-brand-500/20 text-brand-300 flex items-center justify-center text-lg border border-brand-500/30 font-bold">🏟️</span>
             <div>
-              <h3 class="text-base font-bold text-white font-heading">Tambah Database Venue / Lapangan Baru</h3>
-              <p class="text-xs text-teal-200/60">Input koordinat GPS, ukuran lapangan, tipe permukaan, dan fasilitas</p>
+              <h2 class="text-base sm:text-lg font-bold text-white font-heading">Tambah Venue & Lapangan Futsal</h2>
+              <p class="text-xs text-teal-200/60">Konfigurasi arena dan dimensi individual setiap lapangan futsal</p>
             </div>
           </div>
           <button on:click={() => isCreateModalOpen = false} class="w-8 h-8 rounded-full bg-navy-900 border border-brand-500/20 text-teal-300/80 hover:text-white font-bold flex items-center justify-center text-sm">
             ✕
           </button>
-        </div>
+        </header>
 
-        <!-- Form -->
-        <form on:submit|preventDefault={saveCreateVenue} class="space-y-4 text-xs">
+        <!-- Form Body -->
+        <form on:submit|preventDefault={saveCreateVenue} class="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-7 space-y-6 text-xs">
           
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="sm:col-span-2 space-y-1">
-              <label class="font-bold text-teal-200">Nama GOR / Arena / Venue *</label>
-              <input 
-                type="text" 
-                bind:value={formName} 
-                required 
-                placeholder="Contoh: GOR Sadurengas Tana Paser"
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2.5 text-white font-bold focus:outline-none focus:border-brand-400"
-              />
-            </div>
+          <!-- Basic Info -->
+          <div class="bg-navy-900/60 p-4 sm:p-5 rounded-2xl border border-brand-500/20 space-y-3">
+            <div class="font-bold text-white text-xs uppercase tracking-wider text-brand-300">🏢 Informasi Umum Venue</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2 space-y-1">
+                <label class="font-bold text-teal-200">Nama Venue / Arena *</label>
+                <input 
+                  type="text" 
+                  bind:value={formName} 
+                  required 
+                  placeholder="Contoh: GOR Sadurengas Tana Paser"
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2.5 text-white font-bold text-sm focus:outline-none focus:border-brand-400"
+                />
+              </div>
 
-            <div class="space-y-1">
-              <label class="font-semibold text-teal-200">Kabupaten / Kota *</label>
-              <input 
-                type="text" 
-                bind:value={formCity} 
-                required 
-                placeholder="Contoh: Kabupaten Paser"
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-brand-400"
-              />
-            </div>
+              <div class="space-y-1">
+                <label class="font-semibold text-teal-200">Kabupaten / Kota *</label>
+                <input 
+                  type="text" 
+                  bind:value={formCity} 
+                  required 
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                />
+              </div>
 
-            <div class="space-y-1">
-              <label class="font-semibold text-teal-200">Provinsi *</label>
-              <input 
-                type="text" 
-                bind:value={formProvince} 
-                required 
-                placeholder="Contoh: Kalimantan Timur"
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-brand-400"
-              />
-            </div>
+              <div class="space-y-1">
+                <label class="font-semibold text-teal-200">Provinsi *</label>
+                <input 
+                  type="text" 
+                  bind:value={formProvince} 
+                  required 
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                />
+              </div>
 
-            <div class="sm:col-span-2 space-y-1">
-              <label class="font-semibold text-teal-200">Alamat Lengkap *</label>
-              <textarea 
-                bind:value={formAddress} 
-                required 
-                rows="2"
-                placeholder="Jl. Kesuma Bangsa Km. 5, Tanah Grogot, Paser..."
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-brand-400"
-              ></textarea>
+              <div class="sm:col-span-2 space-y-1">
+                <label class="font-semibold text-teal-200">Alamat Lengkap *</label>
+                <textarea 
+                  bind:value={formAddress} 
+                  required 
+                  rows="2"
+                  placeholder="Jl. Kesuma Bangsa Km. 5, Tanah Grogot, Paser..."
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                ></textarea>
+              </div>
             </div>
           </div>
 
           <!-- GPS Coordinates -->
-          <div class="bg-navy-950/80 p-4 rounded-2xl border border-brand-500/20 space-y-3">
+          <div class="bg-navy-900/60 p-4 rounded-2xl border border-brand-500/20 space-y-3">
             <div class="flex items-center justify-between">
               <span class="font-bold text-brand-300 text-xs flex items-center space-x-1.5">
                 <span>📍 Titik Koordinat GPS (Latitude & Longitude)</span>
               </span>
-              <a 
-                href="https://www.google.com/maps" 
-                target="_blank" 
-                rel="noreferrer" 
-                class="text-[10px] text-brand-300 underline hover:text-white"
-              >
-                Cari di Google Maps ↗
+              <a href="https://www.google.com/maps" target="_blank" rel="noreferrer" class="text-[10px] text-brand-300 underline hover:text-white">
+                Buka Google Maps ↗
               </a>
             </div>
 
@@ -794,7 +869,7 @@
                   step="0.000001" 
                   bind:value={formLatitude} 
                   required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-brand-400"
                 />
               </div>
 
@@ -805,100 +880,193 @@
                   step="0.000001" 
                   bind:value={formLongitude} 
                   required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-brand-400"
                 />
               </div>
             </div>
           </div>
 
-          <!-- Dimensions & Surface Type -->
-          <div class="bg-navy-950/80 p-4 rounded-2xl border border-brand-500/20 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-teal-200 text-xs">📐 Spesifikasi Dimensi & Tipe Permukaan Lapangan</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-lg border font-bold {formDimensionEval.color}">
-                {formDimensionEval.label}
-              </span>
+          <!-- MULTI-PITCH CONFIGURATION SECTION -->
+          <div class="bg-gradient-to-b from-navy-900/80 to-navy-950/90 p-4 sm:p-5 rounded-2xl border border-brand-500/30 shadow-lg space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-brand-500/20 pb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                  <span class="text-brand-300">⚽</span>
+                  <span>Daftar Lapangan & Spesifikasi Ukuran ({formPitches.length} Lapangan)</span>
+                </h3>
+                <p class="text-[11px] text-teal-200/60 mt-0.5">
+                  Setiap lapangan dapat memiliki ukuran (panjang × lebar) dan jenis permukaan yang berbeda.
+                </p>
+              </div>
+
+              <button 
+                type="button" 
+                on:click={addPitchToForm}
+                class="px-3.5 py-2 rounded-xl bg-brand-500/20 hover:bg-brand-500/30 text-brand-300 border border-brand-400/40 text-xs font-bold transition flex items-center space-x-1.5 self-start sm:self-auto"
+              >
+                <span>➕ Tambah Lapangan Baru</span>
+              </button>
             </div>
 
+            <!-- List of Pitches in this Venue -->
+            <div class="space-y-4">
+              {#each formPitches as pitch, idx}
+                {@const pitchEval = getDimensionBadge(pitch.length, pitch.width)}
+                <div class="bg-navy-950/90 rounded-2xl p-4 border border-brand-500/25 space-y-3 relative shadow-inner">
+                  
+                  <div class="flex items-center justify-between border-b border-white/5 pb-2">
+                    <div class="flex items-center space-x-2">
+                      <span class="w-6 h-6 rounded-lg bg-brand-500/20 text-brand-300 font-mono font-bold text-xs flex items-center justify-center border border-brand-500/30">
+                        #{idx + 1}
+                      </span>
+                      <span class="font-bold text-white text-xs">Konfigurasi Lapangan</span>
+                      <span class="text-[9px] px-2 py-0.5 rounded border font-bold {pitchEval.color}">
+                        {pitchEval.label}
+                      </span>
+                    </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div class="space-y-1">
-                <label class="font-semibold text-teal-200">Panjang Lapangan (m) *</label>
-                <input 
-                  type="number" 
-                  min="25" 
-                  max="50" 
-                  bind:value={formLength} 
-                  required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-bold font-mono focus:outline-none focus:border-brand-400"
-                />
-                <span class="text-[9px] text-teal-300/50">Standar: 38 - 42 m</span>
-              </div>
+                    <div class="flex items-center space-x-2">
+                      <button 
+                        type="button" 
+                        on:click={() => duplicatePitchInForm(idx)}
+                        class="text-[11px] text-teal-300/70 hover:text-white"
+                        title="Duplikat spesifikasi lapangan ini"
+                      >
+                        Salin
+                      </button>
+                      {#if formPitches.length > 1}
+                        <button 
+                          type="button" 
+                          on:click={() => removePitchFromForm(idx)}
+                          class="text-xs text-rose-400 hover:text-rose-300 font-bold px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/20"
+                          title="Hapus lapangan ini"
+                        >
+                          Hapus Lapangan
+                        </button>
+                      {/if}
+                    </div>
+                  </div>
 
-              <div class="space-y-1">
-                <label class="font-semibold text-teal-200">Lebar Lapangan (m) *</label>
-                <input 
-                  type="number" 
-                  min="15" 
-                  max="30" 
-                  bind:value={formWidth} 
-                  required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-bold font-mono focus:outline-none focus:border-brand-400"
-                />
-                <span class="text-[9px] text-teal-300/50">Standar: 18 - 25 m</span>
-              </div>
+                  <!-- Inputs Grid -->
+                  <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div class="sm:col-span-2 space-y-1">
+                      <label class="font-semibold text-teal-200">Nama Lapangan / Court *</label>
+                      <input 
+                        type="text" 
+                        bind:value={pitch.name} 
+                        required 
+                        placeholder="Contoh: Lapangan 1 (Utama)"
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
 
-              <div class="space-y-1">
-                <label class="font-semibold text-teal-200">Jenis Lantai / Surface *</label>
-                <select 
-                  bind:value={formSurfaceType} 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-brand-400"
-                >
-                  {#each surfaceOptions as surf}
-                    <option value={surf}>{surf}</option>
-                  {/each}
-                </select>
-              </div>
-            </div>
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Panjang (m) *</label>
+                      <input 
+                        type="number" 
+                        min="25" 
+                        max="50" 
+                        bind:value={pitch.length} 
+                        required 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-mono font-bold focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
 
-            <!-- Pitch Names tags -->
-            <div class="space-y-1.5 pt-1">
-              <label class="font-semibold text-teal-200">Daftar Lapangan / Pitch di Venue Ini ({formPitchNames.length})</label>
-              <div class="flex flex-wrap gap-1.5">
-                {#each formPitchNames as pitch}
-                  <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-navy-900 border border-brand-500/30 text-white text-xs">
-                    <span>{pitch}</span>
-                    <button type="button" on:click={() => handleRemovePitchName(pitch)} class="text-rose-400 hover:text-rose-200 text-xs">✕</button>
-                  </span>
-                {/each}
-              </div>
-              <div class="flex items-center space-x-2 pt-1">
-                <input 
-                  type="text" 
-                  bind:value={formNewPitchName} 
-                  placeholder="Tambah nama lapangan (misal: Lapangan 3)..."
-                  class="flex-1 bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-1.5 text-xs text-white"
-                />
-                <button 
-                  type="button" 
-                  on:click={handleAddPitchName}
-                  class="px-3 py-1.5 rounded-xl bg-brand-500/20 text-brand-300 hover:bg-brand-500/30 border border-brand-400/40 font-bold text-xs"
-                >
-                  + Tambah Pitch
-                </button>
-              </div>
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Lebar (m) *</label>
+                      <input 
+                        type="number" 
+                        min="15" 
+                        max="30" 
+                        bind:value={pitch.width} 
+                        required 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-mono font-bold focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Jenis Lantai / Surface *</label>
+                      <select 
+                        bind:value={pitch.surfaceType} 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-brand-400"
+                      >
+                        {#each surfaceOptions as surf}
+                          <option value={surf}>{surf}</option>
+                        {/each}
+                      </select>
+                    </div>
+
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Kondisi Lapangan</label>
+                      <select 
+                        bind:value={pitch.isIndoor} 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-brand-400"
+                      >
+                        <option value={true}>🏢 Lapangan Indoor</option>
+                        <option value={false}>☀️ Lapangan Outdoor / Semi-Indoor</option>
+                      </select>
+                    </div>
+
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Catatan / Keterangan (Opsional)</label>
+                      <input 
+                        type="text" 
+                        bind:value={pitch.notes} 
+                        placeholder="Misal: Karpet Taraflex 7mm, ada tribun..."
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
+                  </div>
+
+                  <!-- Dimension Presets -->
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span class="text-[10px] text-teal-300/50 mr-1">Preset Ukuran Cepat:</span>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 42, 22, "Vinyl Taraflex")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-emerald-300 border border-brand-500/20 transition"
+                    >
+                      FIFA Standard (42m × 22m)
+                    </button>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 40, 20, "Interlocking Polypropylene")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-brand-300 border border-brand-500/20 transition"
+                    >
+                      Nasional AAFI (40m × 20m)
+                    </button>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 38, 18, "Interlocking Polypropylene")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-teal-300 border border-brand-500/20 transition"
+                    >
+                      Standar Min (38m × 18m)
+                    </button>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 32, 16, "Rumput Sintetis")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-amber-300 border border-brand-500/20 transition"
+                    >
+                      Usia Dini / Mini (32m × 16m)
+                    </button>
+                  </div>
+
+                </div>
+              {/each}
             </div>
           </div>
 
           <!-- Facilities Checkbox Checklist -->
           <div class="space-y-1.5">
             <label class="font-semibold text-teal-200">Fasilitas Arena & Pendukung</label>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-navy-950/80 p-3 rounded-2xl border border-brand-500/20">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-navy-900/60 p-3 rounded-2xl border border-brand-500/20">
               {#each availableFacilitiesList as fac}
                 <button 
                   type="button" 
                   on:click={() => toggleFacility(fac)}
-                  class="text-left px-2.5 py-2 rounded-xl border text-[11px] transition flex items-center space-x-2 {formFacilities.includes(fac) ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 font-bold' : 'bg-navy-900 border-white/5 text-slate-400 hover:bg-navy-800'}"
+                  class="text-left px-2.5 py-2 rounded-xl border text-[11px] transition flex items-center space-x-2 {formFacilities.includes(fac) ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 font-bold' : 'bg-navy-950 border-white/5 text-slate-400 hover:bg-navy-900'}"
                 >
                   <span>{formFacilities.includes(fac) ? '✓' : '+'}</span>
                   <span class="truncate">{fac}</span>
@@ -915,7 +1083,7 @@
                 type="text" 
                 bind:value={formContactPerson} 
                 placeholder="Nama penanggung jawab"
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-400"
+                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-400"
               />
             </div>
 
@@ -925,7 +1093,7 @@
                 type="text" 
                 bind:value={formPhone} 
                 placeholder="0812-xxxx-xxxx"
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
+                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
               />
             </div>
 
@@ -933,7 +1101,7 @@
               <label class="font-semibold text-teal-200">Status Operasional</label>
               <select 
                 bind:value={formStatus} 
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-brand-400"
+                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-brand-400"
               >
                 <option value="AKTIF">🟢 Aktif</option>
                 <option value="MAINTENANCE">🟡 Maintenance</option>
@@ -947,111 +1115,111 @@
             <input 
               type="url" 
               bind:value={formPhotoUrl} 
-              placeholder="https://..."
-              class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-brand-400 font-mono"
+              class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-brand-400 font-mono"
             />
           </div>
 
-          <!-- Action Buttons -->
-          <div class="flex justify-end space-x-2 pt-3 border-t border-brand-500/15">
-            <button 
-              type="button" 
-              on:click={() => isCreateModalOpen = false} 
-              class="px-4 py-2.5 rounded-xl text-xs font-bold bg-navy-900 text-teal-200/70 border border-white/10 hover:bg-navy-800 transition"
-            >
-              Batal
-            </button>
-            <button 
-              type="submit" 
-              class="px-6 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-brand-600 via-brand-500 to-brand-400 text-navy-950 shadow-xl shadow-brand-500/30 hover:from-brand-500 hover:to-brand-300 transition"
-            >
-              💾 Simpan Venue ke Database
-            </button>
-          </div>
-
         </form>
+
+        <!-- Footer Actions -->
+        <footer class="px-6 py-4 border-t border-brand-500/20 bg-gradient-to-r from-navy-900/90 via-navy-950/90 to-navy-900/90 flex items-center justify-between shrink-0">
+          <button 
+            type="button" 
+            on:click={() => isCreateModalOpen = false} 
+            class="px-5 py-2.5 rounded-xl text-xs font-bold bg-navy-900 text-teal-200/70 border border-white/10 hover:bg-navy-800 transition"
+          >
+            Batal
+          </button>
+          <button 
+            type="button"
+            on:click={saveCreateVenue}
+            class="px-6 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-brand-500 via-teal-400 to-emerald-400 text-navy-950 shadow-xl shadow-brand-500/30 hover:brightness-110 active:scale-95 transition flex items-center space-x-2"
+          >
+            <span>💾</span>
+            <span>Simpan Venue & Semua Lapangan</span>
+          </button>
+        </footer>
 
       </div>
     </div>
   {/if}
 
-  <!-- Modal: Edit Venue -->
+  <!-- Modal: Edit Venue (Multi-Pitch) -->
   {#if isEditModalOpen && selectedVenue}
-    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div class="glass-panel max-w-3xl w-full rounded-3xl p-6 sm:p-8 border border-brand-500/30 shadow-2xl space-y-5 text-slate-100 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+      <div class="w-full max-w-4xl bg-navy-950/95 border border-brand-500/30 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-slate-100">
         
         <!-- Header -->
-        <div class="flex justify-between items-center pb-3 border-b border-brand-500/15">
-          <div class="flex items-center space-x-2.5">
-            <span class="p-2.5 rounded-2xl bg-brand-500/15 text-brand-300 text-lg border border-brand-500/30">✏️</span>
+        <header class="px-6 py-4 border-b border-brand-500/20 bg-gradient-to-r from-navy-900/90 via-navy-950/90 to-navy-900/90 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-3.5">
+            <span class="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center text-lg border border-amber-500/30 font-bold">✏️</span>
             <div>
-              <h3 class="text-base font-bold text-white font-heading">Edit Data Venue: {selectedVenue.name}</h3>
-              <p class="text-xs text-teal-200/60">Perbarui informasi koordinat, dimensi, permukaan, dan fasilitas</p>
+              <h2 class="text-base sm:text-lg font-bold text-white font-heading">Edit Venue & Spesifikasi Lapangan</h2>
+              <p class="text-xs text-teal-200/60">Perbarui arena dan kelola ukuran masing-masing lapangan</p>
             </div>
           </div>
           <button on:click={() => isEditModalOpen = false} class="w-8 h-8 rounded-full bg-navy-900 border border-brand-500/20 text-teal-300/80 hover:text-white font-bold flex items-center justify-center text-sm">
             ✕
           </button>
-        </div>
+        </header>
 
-        <!-- Form -->
-        <form on:submit|preventDefault={saveEditVenue} class="space-y-4 text-xs">
+        <!-- Form Body -->
+        <form on:submit|preventDefault={saveEditVenue} class="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-7 space-y-6 text-xs">
           
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="sm:col-span-2 space-y-1">
-              <label class="font-bold text-teal-200">Nama GOR / Arena / Venue *</label>
-              <input 
-                type="text" 
-                bind:value={formName} 
-                required 
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2.5 text-white font-bold focus:outline-none focus:border-brand-400"
-              />
-            </div>
+          <!-- Basic Info -->
+          <div class="bg-navy-900/60 p-4 sm:p-5 rounded-2xl border border-brand-500/20 space-y-3">
+            <div class="font-bold text-white text-xs uppercase tracking-wider text-brand-300">🏢 Informasi Umum Venue</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2 space-y-1">
+                <label class="font-bold text-teal-200">Nama Venue / Arena *</label>
+                <input 
+                  type="text" 
+                  bind:value={formName} 
+                  required 
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2.5 text-white font-bold text-sm focus:outline-none focus:border-brand-400"
+                />
+              </div>
 
-            <div class="space-y-1">
-              <label class="font-semibold text-teal-200">Kabupaten / Kota *</label>
-              <input 
-                type="text" 
-                bind:value={formCity} 
-                required 
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-brand-400"
-              />
-            </div>
+              <div class="space-y-1">
+                <label class="font-semibold text-teal-200">Kabupaten / Kota *</label>
+                <input 
+                  type="text" 
+                  bind:value={formCity} 
+                  required 
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                />
+              </div>
 
-            <div class="space-y-1">
-              <label class="font-semibold text-teal-200">Provinsi *</label>
-              <input 
-                type="text" 
-                bind:value={formProvince} 
-                required 
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-brand-400"
-              />
-            </div>
+              <div class="space-y-1">
+                <label class="font-semibold text-teal-200">Provinsi *</label>
+                <input 
+                  type="text" 
+                  bind:value={formProvince} 
+                  required 
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                />
+              </div>
 
-            <div class="sm:col-span-2 space-y-1">
-              <label class="font-semibold text-teal-200">Alamat Lengkap *</label>
-              <textarea 
-                bind:value={formAddress} 
-                required 
-                rows="2"
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-brand-400"
-              ></textarea>
+              <div class="sm:col-span-2 space-y-1">
+                <label class="font-semibold text-teal-200">Alamat Lengkap *</label>
+                <textarea 
+                  bind:value={formAddress} 
+                  required 
+                  rows="2"
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                ></textarea>
+              </div>
             </div>
           </div>
 
           <!-- GPS Coordinates -->
-          <div class="bg-navy-950/80 p-4 rounded-2xl border border-brand-500/20 space-y-3">
+          <div class="bg-navy-900/60 p-4 rounded-2xl border border-brand-500/20 space-y-3">
             <div class="flex items-center justify-between">
               <span class="font-bold text-brand-300 text-xs flex items-center space-x-1.5">
                 <span>📍 Titik Koordinat GPS (Latitude & Longitude)</span>
               </span>
-              <a 
-                href={`https://maps.google.com/?q=${formLatitude},${formLongitude}`} 
-                target="_blank" 
-                rel="noreferrer" 
-                class="text-[10px] text-brand-300 underline hover:text-white"
-              >
-                Cek Titik di Google Maps ↗
+              <a href="https://www.google.com/maps" target="_blank" rel="noreferrer" class="text-[10px] text-brand-300 underline hover:text-white">
+                Buka Google Maps ↗
               </a>
             </div>
 
@@ -1063,7 +1231,7 @@
                   step="0.000001" 
                   bind:value={formLatitude} 
                   required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-brand-400"
                 />
               </div>
 
@@ -1074,100 +1242,193 @@
                   step="0.000001" 
                   bind:value={formLongitude} 
                   required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono text-xs focus:outline-none focus:border-brand-400"
                 />
               </div>
             </div>
           </div>
 
-          <!-- Dimensions & Surface Type -->
-          <div class="bg-navy-950/80 p-4 rounded-2xl border border-brand-500/20 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-teal-200 text-xs">📐 Spesifikasi Dimensi & Tipe Permukaan Lapangan</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-lg border font-bold {formDimensionEval.color}">
-                {formDimensionEval.label}
-              </span>
+          <!-- MULTI-PITCH CONFIGURATION SECTION -->
+          <div class="bg-gradient-to-b from-navy-900/80 to-navy-950/90 p-4 sm:p-5 rounded-2xl border border-brand-500/30 shadow-lg space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-brand-500/20 pb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                  <span class="text-brand-300">⚽</span>
+                  <span>Daftar Lapangan & Spesifikasi Ukuran ({formPitches.length} Lapangan)</span>
+                </h3>
+                <p class="text-[11px] text-teal-200/60 mt-0.5">
+                  Setiap lapangan dapat memiliki ukuran (panjang × lebar) dan jenis permukaan yang berbeda.
+                </p>
+              </div>
+
+              <button 
+                type="button" 
+                on:click={addPitchToForm}
+                class="px-3.5 py-2 rounded-xl bg-brand-500/20 hover:bg-brand-500/30 text-brand-300 border border-brand-400/40 text-xs font-bold transition flex items-center space-x-1.5 self-start sm:self-auto"
+              >
+                <span>➕ Tambah Lapangan Baru</span>
+              </button>
             </div>
 
+            <!-- List of Pitches in this Venue -->
+            <div class="space-y-4">
+              {#each formPitches as pitch, idx}
+                {@const pitchEval = getDimensionBadge(pitch.length, pitch.width)}
+                <div class="bg-navy-950/90 rounded-2xl p-4 border border-brand-500/25 space-y-3 relative shadow-inner">
+                  
+                  <div class="flex items-center justify-between border-b border-white/5 pb-2">
+                    <div class="flex items-center space-x-2">
+                      <span class="w-6 h-6 rounded-lg bg-brand-500/20 text-brand-300 font-mono font-bold text-xs flex items-center justify-center border border-brand-500/30">
+                        #{idx + 1}
+                      </span>
+                      <span class="font-bold text-white text-xs">Konfigurasi Lapangan</span>
+                      <span class="text-[9px] px-2 py-0.5 rounded border font-bold {pitchEval.color}">
+                        {pitchEval.label}
+                      </span>
+                    </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div class="space-y-1">
-                <label class="font-semibold text-teal-200">Panjang Lapangan (m) *</label>
-                <input 
-                  type="number" 
-                  min="25" 
-                  max="50" 
-                  bind:value={formLength} 
-                  required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-bold font-mono focus:outline-none focus:border-brand-400"
-                />
-                <span class="text-[9px] text-teal-300/50">Standar: 38 - 42 m</span>
-              </div>
+                    <div class="flex items-center space-x-2">
+                      <button 
+                        type="button" 
+                        on:click={() => duplicatePitchInForm(idx)}
+                        class="text-[11px] text-teal-300/70 hover:text-white"
+                        title="Duplikat spesifikasi lapangan ini"
+                      >
+                        Salin
+                      </button>
+                      {#if formPitches.length > 1}
+                        <button 
+                          type="button" 
+                          on:click={() => removePitchFromForm(idx)}
+                          class="text-xs text-rose-400 hover:text-rose-300 font-bold px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/20"
+                          title="Hapus lapangan ini"
+                        >
+                          Hapus Lapangan
+                        </button>
+                      {/if}
+                    </div>
+                  </div>
 
-              <div class="space-y-1">
-                <label class="font-semibold text-teal-200">Lebar Lapangan (m) *</label>
-                <input 
-                  type="number" 
-                  min="15" 
-                  max="30" 
-                  bind:value={formWidth} 
-                  required 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-bold font-mono focus:outline-none focus:border-brand-400"
-                />
-                <span class="text-[9px] text-teal-300/50">Standar: 18 - 25 m</span>
-              </div>
+                  <!-- Inputs Grid -->
+                  <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div class="sm:col-span-2 space-y-1">
+                      <label class="font-semibold text-teal-200">Nama Lapangan / Court *</label>
+                      <input 
+                        type="text" 
+                        bind:value={pitch.name} 
+                        required 
+                        placeholder="Contoh: Lapangan 1 (Utama)"
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
 
-              <div class="space-y-1">
-                <label class="font-semibold text-teal-200">Jenis Lantai / Surface *</label>
-                <select 
-                  bind:value={formSurfaceType} 
-                  class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-brand-400"
-                >
-                  {#each surfaceOptions as surf}
-                    <option value={surf}>{surf}</option>
-                  {/each}
-                </select>
-              </div>
-            </div>
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Panjang (m) *</label>
+                      <input 
+                        type="number" 
+                        min="25" 
+                        max="50" 
+                        bind:value={pitch.length} 
+                        required 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-mono font-bold focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
 
-            <!-- Pitch Names tags -->
-            <div class="space-y-1.5 pt-1">
-              <label class="font-semibold text-teal-200">Daftar Lapangan / Pitch di Venue Ini ({formPitchNames.length})</label>
-              <div class="flex flex-wrap gap-1.5">
-                {#each formPitchNames as pitch}
-                  <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-navy-900 border border-brand-500/30 text-white text-xs">
-                    <span>{pitch}</span>
-                    <button type="button" on:click={() => handleRemovePitchName(pitch)} class="text-rose-400 hover:text-rose-200 text-xs">✕</button>
-                  </span>
-                {/each}
-              </div>
-              <div class="flex items-center space-x-2 pt-1">
-                <input 
-                  type="text" 
-                  bind:value={formNewPitchName} 
-                  placeholder="Tambah nama lapangan baru..."
-                  class="flex-1 bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-1.5 text-xs text-white"
-                />
-                <button 
-                  type="button" 
-                  on:click={handleAddPitchName}
-                  class="px-3 py-1.5 rounded-xl bg-brand-500/20 text-brand-300 hover:bg-brand-500/30 border border-brand-400/40 font-bold text-xs"
-                >
-                  + Tambah Pitch
-                </button>
-              </div>
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Lebar (m) *</label>
+                      <input 
+                        type="number" 
+                        min="15" 
+                        max="30" 
+                        bind:value={pitch.width} 
+                        required 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-brand-300 font-mono font-bold focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Jenis Lantai / Surface *</label>
+                      <select 
+                        bind:value={pitch.surfaceType} 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-brand-400"
+                      >
+                        {#each surfaceOptions as surf}
+                          <option value={surf}>{surf}</option>
+                        {/each}
+                      </select>
+                    </div>
+
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Kondisi Lapangan</label>
+                      <select 
+                        bind:value={pitch.isIndoor} 
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-brand-400"
+                      >
+                        <option value={true}>🏢 Lapangan Indoor</option>
+                        <option value={false}>☀️ Lapangan Outdoor / Semi-Indoor</option>
+                      </select>
+                    </div>
+
+                    <div class="space-y-1">
+                      <label class="font-semibold text-teal-200">Catatan / Keterangan (Opsional)</label>
+                      <input 
+                        type="text" 
+                        bind:value={pitch.notes} 
+                        placeholder="Misal: Karpet Taraflex 7mm, ada tribun..."
+                        class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-brand-400"
+                      />
+                    </div>
+                  </div>
+
+                  <!-- Dimension Presets -->
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span class="text-[10px] text-teal-300/50 mr-1">Preset Ukuran Cepat:</span>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 42, 22, "Vinyl Taraflex")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-emerald-300 border border-brand-500/20 transition"
+                    >
+                      FIFA Standard (42m × 22m)
+                    </button>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 40, 20, "Interlocking Polypropylene")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-brand-300 border border-brand-500/20 transition"
+                    >
+                      Nasional AAFI (40m × 20m)
+                    </button>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 38, 18, "Interlocking Polypropylene")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-teal-300 border border-brand-500/20 transition"
+                    >
+                      Standar Min (38m × 18m)
+                    </button>
+                    <button 
+                      type="button" 
+                      on:click={() => applyPresetToPitch(idx, 32, 16, "Rumput Sintetis")}
+                      class="px-2 py-0.5 rounded-lg bg-navy-900 hover:bg-brand-500/20 text-[10px] text-amber-300 border border-brand-500/20 transition"
+                    >
+                      Usia Dini / Mini (32m × 16m)
+                    </button>
+                  </div>
+
+                </div>
+              {/each}
             </div>
           </div>
 
           <!-- Facilities Checkbox Checklist -->
           <div class="space-y-1.5">
             <label class="font-semibold text-teal-200">Fasilitas Arena & Pendukung</label>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-navy-950/80 p-3 rounded-2xl border border-brand-500/20">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-navy-900/60 p-3 rounded-2xl border border-brand-500/20">
               {#each availableFacilitiesList as fac}
                 <button 
                   type="button" 
                   on:click={() => toggleFacility(fac)}
-                  class="text-left px-2.5 py-2 rounded-xl border text-[11px] transition flex items-center space-x-2 {formFacilities.includes(fac) ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 font-bold' : 'bg-navy-900 border-white/5 text-slate-400 hover:bg-navy-800'}"
+                  class="text-left px-2.5 py-2 rounded-xl border text-[11px] transition flex items-center space-x-2 {formFacilities.includes(fac) ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 font-bold' : 'bg-navy-950 border-white/5 text-slate-400 hover:bg-navy-900'}"
                 >
                   <span>{formFacilities.includes(fac) ? '✓' : '+'}</span>
                   <span class="truncate">{fac}</span>
@@ -1183,7 +1444,7 @@
               <input 
                 type="text" 
                 bind:value={formContactPerson} 
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-400"
+                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-brand-400"
               />
             </div>
 
@@ -1192,7 +1453,7 @@
               <input 
                 type="text" 
                 bind:value={formPhone} 
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
+                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-brand-400"
               />
             </div>
 
@@ -1200,7 +1461,7 @@
               <label class="font-semibold text-teal-200">Status Operasional</label>
               <select 
                 bind:value={formStatus} 
-                class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-brand-400"
+                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white font-bold focus:outline-none focus:border-brand-400"
               >
                 <option value="AKTIF">🟢 Aktif</option>
                 <option value="MAINTENANCE">🟡 Maintenance</option>
@@ -1214,153 +1475,231 @@
             <input 
               type="url" 
               bind:value={formPhotoUrl} 
-              class="w-full bg-navy-900 border border-brand-500/30 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-brand-400 font-mono"
+              class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-brand-400 font-mono"
             />
           </div>
 
-          <!-- Action Buttons -->
-          <div class="flex justify-end space-x-2 pt-3 border-t border-brand-500/15">
-            <button 
-              type="button" 
-              on:click={() => isEditModalOpen = false} 
-              class="px-4 py-2.5 rounded-xl text-xs font-bold bg-navy-900 text-teal-200/70 border border-white/10 hover:bg-navy-800 transition"
-            >
-              Batal
-            </button>
-            <button 
-              type="submit" 
-              class="px-6 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-brand-600 via-brand-500 to-brand-400 text-navy-950 shadow-xl shadow-brand-500/30 hover:from-brand-500 hover:to-brand-300 transition"
-            >
-              💾 Simpan Perubahan Venue
-            </button>
-          </div>
-
         </form>
+
+        <!-- Footer Actions -->
+        <footer class="px-6 py-4 border-t border-brand-500/20 bg-gradient-to-r from-navy-900/90 via-navy-950/90 to-navy-900/90 flex items-center justify-between shrink-0">
+          <button 
+            type="button" 
+            on:click={() => isEditModalOpen = false} 
+            class="px-5 py-2.5 rounded-xl text-xs font-bold bg-navy-900 text-teal-200/70 border border-white/10 hover:bg-navy-800 transition"
+          >
+            Batal
+          </button>
+          <button 
+            type="button"
+            on:click={saveEditVenue}
+            class="px-6 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-brand-500 via-teal-400 to-emerald-400 text-navy-950 shadow-xl shadow-brand-500/30 hover:brightness-110 active:scale-95 transition flex items-center space-x-2"
+          >
+            <span>💾</span>
+            <span>Simpan Perubahan Venue & Lapangan</span>
+          </button>
+        </footer>
 
       </div>
     </div>
   {/if}
 
-  <!-- Modal: Detail Venue & Blueprint Preview -->
+  <!-- Modal: Detail Venue & Blueprint Preview (Multi-Pitch Blueprint) -->
   {#if isDetailModalOpen && selectedVenue}
-    {@const dimBadge = getDimensionBadge(selectedVenue.length, selectedVenue.width)}
-    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div class="glass-panel max-w-2xl w-full rounded-3xl p-6 sm:p-8 border border-brand-500/30 shadow-2xl space-y-5 text-slate-100 max-h-[92vh] overflow-y-auto custom-scrollbar">
+    {@const detailPitches = selectedVenue.pitches && selectedVenue.pitches.length > 0 
+      ? selectedVenue.pitches 
+      : [{ id: "p-default", name: selectedVenue.pitchNames?.[0] || "Lapangan 1", length: selectedVenue.length, width: selectedVenue.width, surfaceType: selectedVenue.surfaceType, isIndoor: true, notes: "", status: "AVAILABLE" }]}
+    {@const activePitch = detailPitches[activeDetailPitchIndex] || detailPitches[0]}
+    {@const dimBadge = getDimensionBadge(activePitch.length, activePitch.width)}
+    <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+      <div class="w-full max-w-3xl bg-navy-950/95 border border-brand-500/30 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-slate-100">
         
         <!-- Header -->
-        <div class="flex justify-between items-center pb-3 border-b border-brand-500/15">
-          <div class="flex items-center space-x-2.5">
-            <span class="p-2.5 rounded-2xl bg-brand-500/15 text-brand-300 text-lg border border-brand-500/30">🏟️</span>
+        <header class="px-6 py-4 border-b border-brand-500/20 bg-gradient-to-r from-navy-900/90 via-navy-950/90 to-navy-900/90 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-3.5">
+            <span class="w-10 h-10 rounded-2xl bg-brand-500/20 text-brand-300 flex items-center justify-center text-lg border border-brand-500/30 font-bold">🏟️</span>
             <div>
-              <h3 class="text-base font-bold text-white font-heading">{selectedVenue.name}</h3>
+              <h2 class="text-base sm:text-lg font-bold text-white font-heading">{selectedVenue.name}</h2>
               <p class="text-xs text-teal-200/60">📍 {selectedVenue.city}, {selectedVenue.province}</p>
             </div>
           </div>
           <button on:click={() => isDetailModalOpen = false} class="w-8 h-8 rounded-full bg-navy-900 border border-brand-500/20 text-teal-300/80 hover:text-white font-bold flex items-center justify-center text-sm">
             ✕
           </button>
-        </div>
+        </header>
 
-        <!-- Venue Photo Banner -->
-        <div class="relative h-48 w-full rounded-2xl overflow-hidden bg-navy-950 border border-brand-500/20">
-          <img src={selectedVenue.photoUrl} alt={selectedVenue.name} class="w-full h-full object-cover" />
-          <div class="absolute inset-0 bg-gradient-to-t from-navy-950 via-transparent to-transparent"></div>
-          <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between">
-            <span class="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-navy-950/90 text-brand-300 border border-brand-400/40 backdrop-blur-md">
-              {selectedVenue.surfaceType}
-            </span>
-            <span class="px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold bg-navy-950/90 text-white border border-white/20">
-              {selectedVenue.numberOfCourts} Lapangan
-            </span>
-          </div>
-        </div>
-
-        <!-- Blueprint / Dimensions Visualizer -->
-        <div class="p-4 rounded-2xl bg-navy-950 border border-brand-500/20 space-y-3">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-bold text-brand-300">⚽ Visual Ukuran Lapangan (Blueprint)</span>
-            <span class="text-[10px] px-2 py-0.5 rounded-lg border font-bold {dimBadge.color}">
-              {dimBadge.label}
-            </span>
-          </div>
-
-          <!-- CSS Pitch Blueprint Diagram -->
-          <div class="w-full h-32 rounded-xl bg-gradient-to-r from-emerald-950 to-teal-950 border-2 border-emerald-400/60 relative flex items-center justify-center overflow-hidden">
-            <!-- Center Line -->
-            <div class="absolute inset-y-0 left-1/2 w-0.5 bg-emerald-400/60 -translate-x-1/2"></div>
-            <!-- Center Circle -->
-            <div class="w-14 h-14 rounded-full border-2 border-emerald-400/60 flex items-center justify-center text-[9px] font-mono text-emerald-300 font-bold bg-navy-950/40">
-              {selectedVenue.length * selectedVenue.width} m²
-            </div>
-            <!-- Penalty Areas -->
-            <div class="absolute inset-y-4 left-0 w-8 border-r-2 border-y-2 border-emerald-400/60 rounded-r-2xl"></div>
-            <div class="absolute inset-y-4 right-0 w-8 border-l-2 border-y-2 border-emerald-400/60 rounded-l-2xl"></div>
-
-            <!-- Dimension Overlays -->
-            <div class="absolute top-1 left-3 text-[10px] font-mono font-bold text-emerald-300">
-              Panjang: {selectedVenue.length} Meter
-            </div>
-            <div class="absolute bottom-1 right-3 text-[10px] font-mono font-bold text-emerald-300">
-              Lebar: {selectedVenue.width} Meter
+        <!-- Body -->
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-5 text-xs">
+          
+          <!-- Venue Photo Banner -->
+          <div class="relative h-44 w-full rounded-2xl overflow-hidden bg-navy-950 border border-brand-500/20">
+            <img src={selectedVenue.photoUrl} alt={selectedVenue.name} class="w-full h-full object-cover" />
+            <div class="absolute inset-0 bg-gradient-to-t from-navy-950 via-transparent to-transparent"></div>
+            <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+              <span class="px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-navy-950/90 text-brand-300 border border-brand-400/40 backdrop-blur-md">
+                {selectedVenue.surfaceType}
+              </span>
+              <span class="px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold bg-navy-950/90 text-white border border-white/20">
+                {detailPitches.length} Lapangan Futsal
+              </span>
             </div>
           </div>
 
-          <p class="text-[11px] text-teal-300/70 italic">
-            ℹ️ {dimBadge.desc}
-          </p>
-        </div>
-
-        <!-- Coordinates & Contact Info -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div class="p-3.5 rounded-2xl bg-navy-950 border border-brand-500/20 space-y-1">
-            <span class="text-[10px] text-teal-300/60 font-bold uppercase tracking-wider">Lokasi & GPS</span>
-            <div class="text-white font-mono font-bold">
-              Lat: {selectedVenue.latitude.toFixed(6)}<br/>
-              Lng: {selectedVenue.longitude.toFixed(6)}
+          <!-- Multi-Pitch Tab Selector (if > 1 pitch) -->
+          {#if detailPitches.length > 1}
+            <div class="space-y-1.5">
+              <span class="font-bold text-teal-200 text-xs">Pilih Lapangan untuk Melihat Blueprint:</span>
+              <div class="flex flex-wrap gap-2">
+                {#each detailPitches as p, pIdx}
+                  <button 
+                    type="button" 
+                    on:click={() => activeDetailPitchIndex = pIdx}
+                    class="px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center space-x-2 {activeDetailPitchIndex === pIdx ? 'bg-brand-500/25 border-brand-400 text-brand-300 shadow' : 'bg-navy-900/80 border-brand-500/20 text-slate-300 hover:bg-navy-800'}"
+                  >
+                    <span>⚽</span>
+                    <span>{p.name}</span>
+                    <span class="font-mono text-[10px] opacity-75">({p.length}×{p.width}m)</span>
+                  </button>
+                {/each}
+              </div>
             </div>
-            <a 
-              href={selectedVenue.googleMapsUrl || `https://maps.google.com/?q=${selectedVenue.latitude},${selectedVenue.longitude}`}
-              target="_blank" 
-              rel="noreferrer" 
-              class="inline-block pt-1 text-brand-300 font-bold underline text-[11px]"
-            >
-              Navigasi Google Maps ↗
-            </a>
-          </div>
+          {/if}
 
-          <div class="p-3.5 rounded-2xl bg-navy-950 border border-brand-500/20 space-y-1">
-            <span class="text-[10px] text-teal-300/60 font-bold uppercase tracking-wider">Kontak Pengelola</span>
-            <div class="text-white font-bold">{selectedVenue.contactPerson || "Belum dicatat"}</div>
-            <div class="text-teal-300 font-mono">{selectedVenue.phone || "-"}</div>
-            <div class="text-[10px] text-teal-300/50 pt-1">{selectedVenue.address}</div>
-          </div>
-        </div>
+          <!-- Blueprint / Dimensions Visualizer for Active Pitch -->
+          <div class="p-4 rounded-2xl bg-navy-950 border border-brand-500/20 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-brand-300 flex items-center space-x-1.5">
+                <span>⚽</span>
+                <span>Blueprint: {activePitch.name} ({activePitch.surfaceType})</span>
+              </span>
+              <span class="text-[10px] px-2 py-0.5 rounded-lg border font-bold {dimBadge.color}">
+                {dimBadge.label}
+              </span>
+            </div>
 
-        <!-- Facilities List -->
-        {#if selectedVenue.facilities && selectedVenue.facilities.length > 0}
-          <div class="space-y-1.5 text-xs">
-            <span class="font-bold text-teal-200">Fasilitas Lengkap:</span>
-            <div class="grid grid-cols-2 gap-1.5">
-              {#each selectedVenue.facilities as fac}
-                <div class="p-2 rounded-xl bg-navy-950 border border-emerald-500/20 text-emerald-300 text-[11px] flex items-center space-x-2">
-                  <span>✓</span>
-                  <span>{fac}</span>
+            <!-- CSS Pitch Blueprint Diagram -->
+            <div class="w-full h-36 rounded-2xl bg-gradient-to-r from-emerald-950 via-teal-950 to-emerald-950 border-2 border-emerald-400/60 relative flex items-center justify-center overflow-hidden shadow-inner">
+              <!-- Center Line -->
+              <div class="absolute inset-y-0 left-1/2 w-0.5 bg-emerald-400/60 -translate-x-1/2"></div>
+              <!-- Center Circle -->
+              <div class="w-16 h-16 rounded-full border-2 border-emerald-400/60 flex flex-col items-center justify-center text-[9px] font-mono text-emerald-300 font-bold bg-navy-950/50">
+                <span>{activePitch.length * activePitch.width} m²</span>
+                <span class="text-[8px] text-teal-300/60 font-sans">Luas Net</span>
+              </div>
+              <!-- Penalty Areas -->
+              <div class="absolute inset-y-4 left-0 w-10 border-r-2 border-y-2 border-emerald-400/60 rounded-r-2xl"></div>
+              <div class="absolute inset-y-4 right-0 w-10 border-l-2 border-y-2 border-emerald-400/60 rounded-l-2xl"></div>
+
+              <!-- Dimension Overlays -->
+              <div class="absolute top-2 left-4 text-[11px] font-mono font-bold text-emerald-300 bg-navy-950/80 px-2 py-0.5 rounded border border-emerald-400/30">
+                Panjang: {activePitch.length} Meter
+              </div>
+              <div class="absolute bottom-2 right-4 text-[11px] font-mono font-bold text-emerald-300 bg-navy-950/80 px-2 py-0.5 rounded border border-emerald-400/30">
+                Lebar: {activePitch.width} Meter
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] text-teal-300/80">
+              <div>
+                Tipe Permukaan: <strong class="text-white">{activePitch.surfaceType}</strong> • {activePitch.isIndoor ? '🏢 Indoor Hall' : '☀️ Outdoor Field'}
+              </div>
+              {#if activePitch.notes}
+                <div class="text-[10px] text-brand-300 italic">
+                  Catatan: {activePitch.notes}
                 </div>
-              {/each}
+              {/if}
             </div>
           </div>
-        {/if}
 
-        <!-- Actions -->
-        <div class="flex justify-end space-x-2 pt-3 border-t border-brand-500/15">
+          <!-- All Pitches Comparison Table in this Venue -->
+          {#if detailPitches.length > 1}
+            <div class="space-y-1.5">
+              <span class="font-bold text-teal-200 text-xs">Perbandingan Ukuran Semua Lapangan di Venue Ini:</span>
+              <div class="rounded-xl border border-brand-500/20 overflow-hidden">
+                <table class="w-full text-left text-xs text-slate-200">
+                  <thead class="bg-navy-900 text-[10px] font-bold uppercase tracking-wider text-teal-300 border-b border-brand-500/20">
+                    <tr>
+                      <th class="p-2.5">Nama Lapangan</th>
+                      <th class="p-2.5">Panjang × Lebar</th>
+                      <th class="p-2.5">Luas Total</th>
+                      <th class="p-2.5">Tipe Lantai</th>
+                      <th class="p-2.5">Regulasi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-brand-500/10">
+                    {#each detailPitches as p}
+                      {@const pBadge = getDimensionBadge(p.length, p.width)}
+                      <tr class="hover:bg-brand-500/5">
+                        <td class="p-2.5 font-bold text-white">{p.name}</td>
+                        <td class="p-2.5 font-mono text-brand-300 font-bold">{p.length}m × {p.width}m</td>
+                        <td class="p-2.5 font-mono text-teal-300">{p.length * p.width} m²</td>
+                        <td class="p-2.5">{p.surfaceType}</td>
+                        <td class="p-2.5">
+                          <span class="text-[9px] px-1.5 py-0.5 rounded border font-bold {pBadge.color}">
+                            {pBadge.label}
+                          </span>
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {/if}
+
+          <!-- Coordinates & Contact Info -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="p-3.5 rounded-2xl bg-navy-950 border border-brand-500/20 space-y-1">
+              <span class="text-[10px] text-teal-300/60 font-bold uppercase tracking-wider">Lokasi & GPS</span>
+              <div class="text-white font-mono font-bold">
+                Lat: {selectedVenue.latitude.toFixed(6)}<br/>
+                Lng: {selectedVenue.longitude.toFixed(6)}
+              </div>
+              <a 
+                href={selectedVenue.googleMapsUrl || `https://maps.google.com/?q=${selectedVenue.latitude},${selectedVenue.longitude}`}
+                target="_blank" 
+                rel="noreferrer" 
+                class="inline-block pt-1 text-brand-300 font-bold underline text-[11px]"
+              >
+                Navigasi Google Maps ↗
+              </a>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-navy-950 border border-brand-500/20 space-y-1">
+              <span class="text-[10px] text-teal-300/60 font-bold uppercase tracking-wider">Kontak Pengelola</span>
+              <div class="text-white font-bold">{selectedVenue.contactPerson || "Belum dicatat"}</div>
+              <div class="text-teal-300 font-mono">{selectedVenue.phone || "-"}</div>
+              <div class="text-[10px] text-teal-300/50 pt-1">{selectedVenue.address}</div>
+            </div>
+          </div>
+
+          <!-- Facilities List -->
+          {#if selectedVenue.facilities && selectedVenue.facilities.length > 0}
+            <div class="space-y-1.5 text-xs">
+              <span class="font-bold text-teal-200">Fasilitas Lengkap Arena:</span>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                {#each selectedVenue.facilities as fac}
+                  <div class="p-2 rounded-xl bg-navy-950 border border-emerald-500/20 text-emerald-300 text-[11px] flex items-center space-x-2">
+                    <span>✓</span>
+                    <span>{fac}</span>
+                  </div>
+                {/each}
+              </div>
+            </div>
+          {/if}
+
+        </div>
+
+        <!-- Footer Actions -->
+        <footer class="px-6 py-4 border-t border-brand-500/20 bg-gradient-to-r from-navy-900/90 via-navy-950/90 to-navy-900/90 flex justify-end shrink-0">
           <button 
             type="button" 
             on:click={() => isDetailModalOpen = false} 
-            class="px-5 py-2.5 rounded-xl text-xs font-bold bg-navy-900 text-white border border-white/10 hover:bg-navy-800 transition"
+            class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-900 text-white border border-white/10 hover:bg-navy-800 transition"
           >
             Tutup
           </button>
-        </div>
+        </footer>
 
       </div>
     </div>
@@ -1368,7 +1707,7 @@
 
   <!-- Modal: Konfirmasi Hapus Venue -->
   {#if isDeleteModalOpen && venueToDelete}
-    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
       <div class="glass-panel max-w-md w-full rounded-3xl p-6 border border-rose-500/40 shadow-2xl space-y-4 text-slate-100">
         <div class="flex items-center space-x-3 text-rose-400">
           <span class="text-2xl">⚠️</span>
@@ -1376,7 +1715,7 @@
         </div>
 
         <p class="text-xs text-slate-300 leading-relaxed">
-          Anda akan menghapus data venue <strong class="text-white font-bold">"{venueToDelete.name}"</strong> ({venueToDelete.city}). Data yang sudah dihapus tidak dapat dipulihkan kembali.
+          Anda akan menghapus data venue <strong class="text-white font-bold">"{venueToDelete.name}"</strong> ({venueToDelete.city}) yang memiliki <strong class="text-brand-300">{venueToDelete.pitches?.length || venueToDelete.numberOfCourts} lapangan</strong>. Data yang sudah dihapus tidak dapat dipulihkan kembali.
         </p>
 
         <div class="flex justify-end space-x-2 pt-3 border-t border-rose-500/20">
