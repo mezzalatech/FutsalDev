@@ -115,6 +115,18 @@
         <span class="px-2 py-0.5 rounded-md bg-brand-500/20 text-brand-300 text-[10px] font-bold">{$matchesStore.length}</span>
       </a>
 
+      <!-- Portal Manajer Tim (Input DSP) -->
+      <a 
+        href="/manager" 
+        class="flex items-center justify-between px-3.5 py-2.5 rounded-xl transition duration-150 {currentPath.includes('/manager') ? 'bg-gradient-to-r from-brand-600 to-brand-400 text-navy-950 font-black shadow-lg shadow-brand-500/25' : 'text-teal-200/70 hover:text-white hover:bg-brand-500/10'}"
+      >
+        <div class="flex items-center space-x-3">
+          <span class="text-sm">📝</span>
+          <span>Portal Manajer (Input DSP)</span>
+        </div>
+        <span class="px-2 py-0.5 rounded-md bg-brand-500/20 text-brand-300 text-[10px] font-bold">Klub</span>
+      </a>
+
       <!-- Database Venue & Lapangan (CRUD) -->
       <a 
         href="/admin/venue" 

@@ -120,8 +120,11 @@
                   <a href="/admin" class="block px-3 py-2 rounded-xl text-brand-300 hover:bg-brand-500/15 font-bold">
                     🛠️ Panel Admin & Operator
                   </a>
+                  <a href="/manager" class="block px-3 py-2 rounded-xl text-brand-300 hover:bg-brand-500/15 font-bold">
+                    📝 Portal Manajer (Input DSP)
+                  </a>
                   <a href="/admin/pertandingan" class="block px-3 py-2 rounded-xl text-teal-100 hover:bg-white/5">
-                    ⚽ Live Score Sheet
+                    ⚽ Live Score Sheet & DSP
                   </a>
                   <a href="/admin/pemain" class="block px-3 py-2 rounded-xl text-teal-100 hover:bg-white/5">
                     🪪 Verifikasi & KTA Digital
