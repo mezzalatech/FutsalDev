@@ -39,8 +39,8 @@
   let showOfficialReportModal = false;
   let saveNotification = "";
 
-  // Custom Match Selector State
-  let isMatchPickerOpen = false;
+  // Custom Match Selector Modal State
+  let isMatchPickerModalOpen = false;
   let matchPickerSearch = "";
   let matchPickerFilter: "ALL" | "LIVE" | "SCHEDULED" = "ALL";
 
@@ -99,18 +99,20 @@
 
     // Reset event logger inputs
     selectedGoalPlayer = null;
+    goalCustomName = "";
     selectedYellowPlayer = null;
+    yellowCustomName = "";
     selectedRedPlayer = null;
+    redCustomName = "";
   }
 
-  // Robust Roster Generator (Never returns empty, guarantees 12+ selectable players)
+  // Robust Roster Generator (Guarantees 12+ real or properly named squad players)
   function getTeamRoster(teamId?: string, teamName?: string, currentDspPlayers?: DSPPlayer[]): DSPPlayer[] {
     if (currentDspPlayers && currentDspPlayers.length > 0) {
       return currentDspPlayers;
     }
     const cleanName = (teamName || "").toLowerCase().replace(/u-?\d+/g, "").trim();
     
-    // 1. Check playersStore by teamId or teamName
     const matched = $playersStore.filter(p => {
       if (teamId && p.teamId === teamId) return true;
       if (!p.teamName) return false;
@@ -134,7 +136,7 @@
       }));
     }
 
-    // 2. Realistic Squad Template for Any Futsal Club
+    // Default squad template
     const squadNames = [
       "Moh. Syamil Albarisith", "M. Yazid Az-Zauq", "Dzakiy Zaidan", "Nafidz Azka F.", 
       "Aidan Ubaidillah A.", "Ibnu Pradana E.", "Dzaky Kamil", "M. Azziyyan S.", 
@@ -165,24 +167,72 @@
   $: homePlayers = getTeamRoster(selectedMatch?.homeTeam?.id, selectedMatch?.homeTeam?.name, currentReport?.teamA?.players);
   $: awayPlayers = getTeamRoster(selectedMatch?.awayTeam?.id, selectedMatch?.awayTeam?.name, currentReport?.teamB?.players);
 
-  // ================= 1. SEARCHABLE GOAL LOGGER STATE =================
-  let goalTeamSide: "home" | "away" = "home";
-  let selectedGoalPlayer: DSPPlayer | null = null;
-  let goalPlayerSearch = "";
-  let isGoalPickerOpen = false;
-  let goalMinute: number = 1;
+  // ================= DEDICATED SEARCHABLE PLAYER SELECTOR MODAL =================
+  let activePlayerPicker: {
+    target: "GOAL" | "YELLOW_CARD" | "RED_CARD";
+    teamSide: "home" | "away";
+  } | null = null;
 
-  $: activeGoalTeamPlayers = goalTeamSide === "home" ? homePlayers : awayPlayers;
-  $: filteredGoalPlayers = activeGoalTeamPlayers.filter(p => {
-    const q = goalPlayerSearch.toLowerCase().trim();
+  let playerPickerSearchQuery = "";
+
+  function openPlayerPicker(target: "GOAL" | "YELLOW_CARD" | "RED_CARD", teamSide: "home" | "away") {
+    activePlayerPicker = { target, teamSide };
+    playerPickerSearchQuery = "";
+  }
+
+  function closePlayerPicker() {
+    activePlayerPicker = null;
+    playerPickerSearchQuery = "";
+  }
+
+  $: pickerTeamName = activePlayerPicker 
+    ? (activePlayerPicker.teamSide === "home" ? selectedMatch?.homeTeam.name : selectedMatch?.awayTeam.name)
+    : "";
+
+  $: pickerPlayers = activePlayerPicker
+    ? (activePlayerPicker.teamSide === "home" ? homePlayers : awayPlayers)
+    : [];
+
+  $: filteredPickerPlayers = pickerPlayers.filter(p => {
+    const q = playerPickerSearchQuery.toLowerCase().trim();
     return !q || p.fullName.toLowerCase().includes(q) || String(p.jerseyNumber).includes(q);
   });
 
-  function selectGoalPlayer(player: DSPPlayer) {
-    selectedGoalPlayer = player;
-    goalPlayerSearch = "";
-    isGoalPickerOpen = false;
+  function handleSelectPlayerFromPicker(p: DSPPlayer) {
+    if (!activePlayerPicker) return;
+    if (activePlayerPicker.target === "GOAL") {
+      selectedGoalPlayer = p;
+      goalCustomName = "";
+    } else if (activePlayerPicker.target === "YELLOW_CARD") {
+      selectedYellowPlayer = p;
+      yellowCustomName = "";
+    } else if (activePlayerPicker.target === "RED_CARD") {
+      selectedRedPlayer = p;
+      redCustomName = "";
+    }
+    closePlayerPicker();
   }
+
+  function handleSelectCustomNameFromPicker(name: string) {
+    if (!activePlayerPicker) return;
+    if (activePlayerPicker.target === "GOAL") {
+      selectedGoalPlayer = null;
+      goalCustomName = name;
+    } else if (activePlayerPicker.target === "YELLOW_CARD") {
+      selectedYellowPlayer = null;
+      yellowCustomName = name;
+    } else if (activePlayerPicker.target === "RED_CARD") {
+      selectedRedPlayer = null;
+      redCustomName = name;
+    }
+    closePlayerPicker();
+  }
+
+  // ================= 1. GOAL LOGGER FORM STATE =================
+  let goalTeamSide: "home" | "away" = "home";
+  let selectedGoalPlayer: DSPPlayer | null = null;
+  let goalCustomName = "";
+  let goalMinute: number = 1;
 
   function handleAddGoal() {
     if (!selectedMatch) return;
@@ -190,7 +240,9 @@
     const teamId = isHome ? selectedMatch.homeTeam.id : selectedMatch.awayTeam.id;
     const teamName = isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name;
 
-    const playerName = selectedGoalPlayer ? `#${selectedGoalPlayer.jerseyNumber} ${selectedGoalPlayer.fullName}` : (goalPlayerSearch.trim() || `Pemain ${teamName}`);
+    const playerName = selectedGoalPlayer 
+      ? `#${selectedGoalPlayer.jerseyNumber} ${selectedGoalPlayer.fullName}` 
+      : (goalCustomName.trim() || `Pemain ${teamName}`);
 
     if (!selectedMatch.events) selectedMatch.events = [];
     selectedMatch.events = [
@@ -215,36 +267,25 @@
     }
 
     selectedGoalPlayer = null;
-    goalPlayerSearch = "";
-    isGoalPickerOpen = false;
+    goalCustomName = "";
     syncMatchStore();
   }
 
-  // ================= 2. SEARCHABLE YELLOW CARD LOGGER STATE =================
+  // ================= 2. YELLOW CARD LOGGER STATE =================
   let yellowTeamSide: "home" | "away" = "home";
   let selectedYellowPlayer: DSPPlayer | null = null;
-  let yellowPlayerSearch = "";
-  let isYellowPickerOpen = false;
+  let yellowCustomName = "";
   let yellowMinute: number = 1;
-
-  $: activeYellowTeamPlayers = yellowTeamSide === "home" ? homePlayers : awayPlayers;
-  $: filteredYellowPlayers = activeYellowTeamPlayers.filter(p => {
-    const q = yellowPlayerSearch.toLowerCase().trim();
-    return !q || p.fullName.toLowerCase().includes(q) || String(p.jerseyNumber).includes(q);
-  });
-
-  function selectYellowPlayer(player: DSPPlayer) {
-    selectedYellowPlayer = player;
-    yellowPlayerSearch = "";
-    isYellowPickerOpen = false;
-  }
 
   function handleAddYellowCard() {
     if (!selectedMatch) return;
     const isHome = yellowTeamSide === "home";
     const teamId = isHome ? selectedMatch.homeTeam.id : selectedMatch.awayTeam.id;
     const teamName = isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name;
-    const playerName = selectedYellowPlayer ? `#${selectedYellowPlayer.jerseyNumber} ${selectedYellowPlayer.fullName}` : (yellowPlayerSearch.trim() || `Pemain ${teamName}`);
+
+    const playerName = selectedYellowPlayer 
+      ? `#${selectedYellowPlayer.jerseyNumber} ${selectedYellowPlayer.fullName}` 
+      : (yellowCustomName.trim() || `Pemain ${teamName}`);
 
     if (!selectedMatch.events) selectedMatch.events = [];
     selectedMatch.events = [
@@ -260,36 +301,25 @@
     ];
 
     selectedYellowPlayer = null;
-    yellowPlayerSearch = "";
-    isYellowPickerOpen = false;
+    yellowCustomName = "";
     syncMatchStore();
   }
 
-  // ================= 3. SEARCHABLE RED CARD LOGGER STATE =================
+  // ================= 3. RED CARD LOGGER STATE =================
   let redTeamSide: "home" | "away" = "home";
   let selectedRedPlayer: DSPPlayer | null = null;
-  let redPlayerSearch = "";
-  let isRedPickerOpen = false;
+  let redCustomName = "";
   let redMinute: number = 1;
-
-  $: activeRedTeamPlayers = redTeamSide === "home" ? homePlayers : awayPlayers;
-  $: filteredRedPlayers = activeRedTeamPlayers.filter(p => {
-    const q = redPlayerSearch.toLowerCase().trim();
-    return !q || p.fullName.toLowerCase().includes(q) || String(p.jerseyNumber).includes(q);
-  });
-
-  function selectRedPlayer(player: DSPPlayer) {
-    selectedRedPlayer = player;
-    redPlayerSearch = "";
-    isRedPickerOpen = false;
-  }
 
   function handleAddRedCard() {
     if (!selectedMatch) return;
     const isHome = redTeamSide === "home";
     const teamId = isHome ? selectedMatch.homeTeam.id : selectedMatch.awayTeam.id;
     const teamName = isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name;
-    const playerName = selectedRedPlayer ? `#${selectedRedPlayer.jerseyNumber} ${selectedRedPlayer.fullName}` : (redPlayerSearch.trim() || `Pemain ${teamName}`);
+
+    const playerName = selectedRedPlayer 
+      ? `#${selectedRedPlayer.jerseyNumber} ${selectedRedPlayer.fullName}` 
+      : (redCustomName.trim() || `Pemain ${teamName}`);
 
     if (!selectedMatch.events) selectedMatch.events = [];
     selectedMatch.events = [
@@ -305,8 +335,7 @@
     ];
 
     selectedRedPlayer = null;
-    redPlayerSearch = "";
-    isRedPickerOpen = false;
+    redCustomName = "";
     syncMatchStore();
   }
 
@@ -335,7 +364,6 @@
     selectedMatch.awayScore = totalScoreB;
     selectedMatch.status = newStatus;
 
-    // 1. Update matchesStore
     matchesStore.update(list => list.map(m => m.id === selectedMatch.id ? {
       ...m,
       homeScore: totalScoreA,
@@ -344,7 +372,6 @@
       events: selectedMatch.events,
     } : m));
 
-    // 2. Update matchReportsStore
     matchReportsStore.update(store => {
       const existing = store[selectedMatch.id] || {
         ...initialMatchReport,
@@ -369,7 +396,6 @@
       };
     });
 
-    // 3. Update API
     updateMatchScoreApi(selectedMatch.id, totalScoreA, totalScoreB, newStatus, 40);
 
     saveNotification = finalize 
@@ -514,7 +540,6 @@
       </button>
     </div>
 
-    <!-- Right utility info -->
     <div class="hidden md:flex items-center space-x-2 px-3 text-xs text-teal-300/60 font-mono">
       <span>Standar Futsal AAFI: 2 x 20 Menit Bersih</span>
     </div>
@@ -524,8 +549,8 @@
   {#if activeTab === "INPUT_ACTIVE"}
     <div class="space-y-6">
 
-      <!-- 1. GORGEOUS SEARCHABLE MATCH PICKER CARD -->
-      <div class="glass-panel p-5 sm:p-6 rounded-3xl border-2 border-brand-500/30 shadow-2xl space-y-3 relative">
+      <!-- 1. GORGEOUS MATCH SELECTOR CARD -->
+      <div class="glass-panel p-5 sm:p-6 rounded-3xl border-2 border-brand-500/30 shadow-2xl space-y-3">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div class="space-y-0.5">
             <label class="text-xs font-black text-brand-300 uppercase tracking-widest flex items-center space-x-2">
@@ -544,25 +569,25 @@
               <span>📄 Berita Acara (Excel)</span>
             </button>
 
-            <!-- Dropdown Toggle Button -->
+            <!-- Ganti Jadwal Button -->
             <button 
               type="button" 
-              on:click={() => isMatchPickerOpen = !isMatchPickerOpen}
+              on:click={() => isMatchPickerModalOpen = true}
               class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-black text-xs transition shadow-lg flex items-center space-x-1.5"
             >
-              <span>🔄 {isMatchPickerOpen ? 'Tutup Pilihan' : 'Ganti Jadwal'}</span>
-              <span class="text-[10px] bg-navy-950/20 px-1.5 py-0.5 rounded font-mono">({unfinishedMatches.length})</span>
+              <span>🔄 Ganti Jadwal Pertandingan</span>
+              <span class="text-[10px] bg-navy-950/20 px-1.5 py-0.5 rounded font-mono font-bold">({unfinishedMatches.length})</span>
             </button>
           </div>
         </div>
 
         {#if selectedMatch}
-          <!-- Currently Selected Match Display Bar -->
+          <!-- Current Match Card Display -->
           <div 
             role="button"
             tabindex="0"
-            on:click={() => isMatchPickerOpen = !isMatchPickerOpen}
-            on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') isMatchPickerOpen = !isMatchPickerOpen; }}
+            on:click={() => isMatchPickerModalOpen = true}
+            on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') isMatchPickerModalOpen = true; }}
             class="p-4 rounded-2xl bg-gradient-to-r from-navy-900/90 via-navy-950 to-navy-900/90 border border-brand-500/40 hover:border-brand-400 transition cursor-pointer flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 shadow-inner group"
           >
             <div class="flex items-center space-x-3.5 min-w-0">
@@ -586,92 +611,8 @@
             </div>
 
             <div class="flex items-center space-x-2 text-xs text-brand-300 font-bold shrink-0 self-end sm:self-auto">
-              <span>Pilih Jadwal Lain</span>
-              <span class="text-sm transition-transform duration-200 {isMatchPickerOpen ? 'rotate-180' : ''}">▼</span>
-            </div>
-          </div>
-        {/if}
-
-        <!-- Custom Searchable Match Dropdown Drawer -->
-        {#if isMatchPickerOpen}
-          <div class="p-4 rounded-2xl bg-navy-950 border-2 border-brand-500/50 shadow-2xl space-y-3 animate-in fade-in duration-150">
-            <div class="flex flex-col sm:flex-row gap-2">
-              <div class="relative flex-1">
-                <input 
-                  type="text" 
-                  placeholder="🔍 Cari nama tim, venue, atau kompetisi..."
-                  bind:value={matchPickerSearch}
-                  class="w-full bg-navy-900 border border-white/15 focus:border-brand-400 rounded-xl px-3.5 py-2 text-xs font-bold text-white placeholder-white/40 focus:outline-none"
-                  autofocus
-                />
-                {#if matchPickerSearch}
-                  <button type="button" on:click={() => matchPickerSearch = ''} class="absolute right-3 top-2 text-xs text-white/50 hover:text-white">✕</button>
-                {/if}
-              </div>
-
-              <!-- Quick Status Filter Pills -->
-              <div class="inline-flex rounded-xl bg-navy-900 p-1 border border-white/10 shrink-0">
-                <button 
-                  type="button"
-                  on:click={() => matchPickerFilter = "ALL"}
-                  class="px-3 py-1 rounded-lg text-xs font-bold transition {matchPickerFilter === 'ALL' ? 'bg-brand-500 text-navy-950 font-black' : 'text-white/60 hover:text-white'}"
-                >
-                  Semua ({unfinishedMatches.length})
-                </button>
-                <button 
-                  type="button"
-                  on:click={() => matchPickerFilter = "LIVE"}
-                  class="px-3 py-1 rounded-lg text-xs font-bold transition {matchPickerFilter === 'LIVE' ? 'bg-rose-500 text-white font-black' : 'text-white/60 hover:text-white'}"
-                >
-                  🔴 Live ({unfinishedMatches.filter(m => m.status === 'LIVE').length})
-                </button>
-                <button 
-                  type="button"
-                  on:click={() => matchPickerFilter = "SCHEDULED"}
-                  class="px-3 py-1 rounded-lg text-xs font-bold transition {matchPickerFilter === 'SCHEDULED' ? 'bg-brand-500 text-navy-950 font-black' : 'text-white/60 hover:text-white'}"
-                >
-                  📅 Terjadwal ({unfinishedMatches.filter(m => m.status === 'SCHEDULED').length})
-                </button>
-              </div>
-            </div>
-
-            <!-- Scrollable Match Options List -->
-            <div class="max-h-60 overflow-y-auto custom-scrollbar space-y-2 p-1">
-              {#each filteredUnfinishedMatches as m}
-                <button 
-                  type="button"
-                  on:click={() => { selectedMatchId = m.id; isMatchPickerOpen = false; }}
-                  class="w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-3 {
-                    selectedMatch?.id === m.id 
-                      ? 'bg-gradient-to-r from-brand-500/25 to-teal-500/15 border-brand-400 shadow-md ring-1 ring-brand-400' 
-                      : 'bg-navy-900/70 border-white/10 hover:border-brand-500/30 hover:bg-navy-900'
-                  }"
-                >
-                  <div class="min-w-0">
-                    <div class="flex items-center space-x-2">
-                      <span class="text-[10px] font-mono font-black px-1.5 py-0.2 rounded {m.status === 'LIVE' ? 'bg-rose-500 text-white' : 'bg-brand-500/20 text-brand-300'}">
-                        {m.status === 'LIVE' ? 'LIVE' : 'SCHEDULED'}
-                      </span>
-                      <span class="text-xs font-bold text-white truncate">
-                        {m.homeTeam.name} vs {m.awayTeam.name}
-                      </span>
-                    </div>
-                    <p class="text-[11px] text-teal-300/60 font-mono mt-0.5 truncate">
-                      {m.competitionTitle} • 📍 {m.venue} • 📅 {m.matchDate}
-                    </p>
-                  </div>
-
-                  <div class="text-right shrink-0">
-                    <span class="font-mono text-sm font-black text-brand-300 bg-navy-950 px-2 py-1 rounded border border-white/10">
-                      {m.homeScore} - {m.awayScore}
-                    </span>
-                  </div>
-                </button>
-              {/each}
-
-              {#if filteredUnfinishedMatches.length === 0}
-                <p class="text-xs text-white/50 italic py-4 text-center">Tidak ada jadwal pertandingan yang cocok dengan pencarian.</p>
-              {/if}
+              <span>Klik untuk Ganti Jadwal</span>
+              <span class="text-sm">➔</span>
             </div>
           </div>
         {/if}
@@ -930,7 +871,7 @@
           </div>
         </div>
 
-        <!-- 4. PENCATATAN PENCETAK GOL (SEARCHABLE LISTBOX - NO CATEGORIES) -->
+        <!-- 4. PENCATATAN PENCETAK GOL (CLEAN ROW, SEARCHABLE MODAL, NO CATEGORIES) -->
         <div class="glass-panel p-5 sm:p-7 rounded-3xl border border-brand-500/20 shadow-2xl space-y-5">
           <div class="flex justify-between items-center pb-3 border-b border-white/10">
             <h3 class="text-sm font-black text-white uppercase tracking-wider font-heading flex items-center space-x-2">
@@ -942,7 +883,7 @@
             </span>
           </div>
 
-          <!-- Form Tambah Gol Cepat dengan SEARCHABLE LISTBOX -->
+          <!-- Clean Form Input Bar -->
           <div class="p-4 sm:p-5 rounded-2xl bg-navy-950/80 border border-brand-500/25 space-y-3">
             <span class="text-[11px] font-bold text-teal-300 uppercase font-mono block">+ Tambah Gol Baru:</span>
             
@@ -952,7 +893,7 @@
               <div class="sm:col-span-3">
                 <select 
                   bind:value={goalTeamSide}
-                  on:change={() => { selectedGoalPlayer = null; }}
+                  on:change={() => { selectedGoalPlayer = null; goalCustomName = ""; }}
                   class="w-full bg-navy-900 border border-white/15 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-brand-400 cursor-pointer"
                 >
                   <option value="home">{selectedMatch.homeTeam.name} (Home)</option>
@@ -960,72 +901,28 @@
                 </select>
               </div>
 
-              <!-- 2. SEARCHABLE PLAYER LISTBOX -->
-              <div class="sm:col-span-5 relative">
-                <!-- Trigger Button -->
+              <!-- 2. Searchable Player Picker Trigger Field -->
+              <div class="sm:col-span-5">
                 <button 
                   type="button" 
-                  on:click={() => isGoalPickerOpen = !isGoalPickerOpen}
-                  class="w-full bg-navy-900 border border-white/15 hover:border-brand-400 focus:border-brand-400 rounded-xl px-3 py-2.5 text-xs font-bold text-left transition flex items-center justify-between {selectedGoalPlayer ? 'text-white' : 'text-white/50'}"
+                  on:click={() => openPlayerPicker("GOAL", goalTeamSide)}
+                  class="w-full bg-navy-900 border border-white/15 hover:border-brand-400 focus:border-brand-400 rounded-xl px-3.5 py-2.5 text-xs font-bold text-left transition flex items-center justify-between"
                 >
                   <div class="flex items-center space-x-2 truncate">
                     {#if selectedGoalPlayer}
-                      <span class="w-5 h-5 rounded bg-brand-500 text-navy-950 font-black text-[10px] flex items-center justify-center font-mono">#{selectedGoalPlayer.jerseyNumber}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-brand-500 text-navy-950 font-black font-mono text-[10px]">#{selectedGoalPlayer.jerseyNumber}</span>
                       <span class="truncate font-bold text-white">{selectedGoalPlayer.fullName}</span>
                       <span class="text-[9px] text-teal-300/60 font-mono">({selectedGoalPlayer.position})</span>
-                    {:else if goalPlayerSearch}
-                      <span class="truncate text-brand-300">"{goalPlayerSearch}" (Ketik Manual)</span>
+                    {:else if goalCustomName}
+                      <span class="truncate text-brand-300 font-bold">👤 {goalCustomName}</span>
                     {:else}
-                      <span class="text-white/50">🔍 Cari & Pilih Pencetak Gol...</span>
+                      <span class="text-white/40">🔍 Cari & Pilih Pencetak Gol...</span>
                     {/if}
                   </div>
-                  <span class="text-xs text-white/40">▼</span>
+                  <span class="text-[11px] text-brand-300 font-bold shrink-0 ml-1">
+                    {selectedGoalPlayer || goalCustomName ? 'Ganti' : 'Pilih'}
+                  </span>
                 </button>
-
-                <!-- Searchable Dropdown Popup -->
-                {#if isGoalPickerOpen}
-                  <div class="absolute left-0 top-full mt-1.5 w-full z-30 bg-navy-950 border-2 border-brand-500/40 rounded-2xl shadow-2xl p-2.5 space-y-2 animate-in fade-in duration-100">
-                    <div class="relative">
-                      <input 
-                        type="text" 
-                        placeholder="🔍 Ketik nama atlet atau nomor punggung..."
-                        bind:value={goalPlayerSearch}
-                        class="w-full bg-navy-900 border border-white/20 focus:border-brand-400 rounded-xl px-3 py-2 text-xs font-bold text-white placeholder-white/40 focus:outline-none"
-                        autofocus
-                      />
-                      {#if goalPlayerSearch}
-                        <button type="button" on:click={() => goalPlayerSearch = ''} class="absolute right-2.5 top-2 text-xs text-white/50 hover:text-white">✕</button>
-                      {/if}
-                    </div>
-
-                    <!-- Scrollable List of Players -->
-                    <div class="max-h-48 overflow-y-auto custom-scrollbar space-y-1">
-                      {#each filteredGoalPlayers as p}
-                        <button 
-                          type="button" 
-                          on:click={() => selectGoalPlayer(p)}
-                          class="w-full text-left p-2 rounded-xl transition flex items-center justify-between text-xs {selectedGoalPlayer?.playerId === p.playerId ? 'bg-brand-500 text-navy-950 font-black' : 'hover:bg-navy-900 text-white/90'}"
-                        >
-                          <div class="flex items-center space-x-2 truncate">
-                            <span class="w-5 h-5 rounded font-mono font-black text-[10px] flex items-center justify-center {selectedGoalPlayer?.playerId === p.playerId ? 'bg-navy-950 text-brand-300' : 'bg-white/10 text-brand-300'}">#{p.jerseyNumber}</span>
-                            <span class="truncate font-bold">{p.fullName}</span>
-                          </div>
-                          <span class="text-[10px] font-mono opacity-60 shrink-0">{p.position || 'P'}</span>
-                        </button>
-                      {/each}
-
-                      {#if filteredGoalPlayers.length === 0 && goalPlayerSearch}
-                        <button 
-                          type="button" 
-                          on:click={() => { selectedGoalPlayer = null; isGoalPickerOpen = false; }}
-                          class="w-full text-left p-2 rounded-xl bg-brand-500/15 border border-brand-500/30 text-brand-200 text-xs font-bold"
-                        >
-                          + Gunakan nama manual: <strong>"{goalPlayerSearch}"</strong>
-                        </button>
-                      {/if}
-                    </div>
-                  </div>
-                {/if}
               </div>
 
               <!-- 3. Menit Kejadian -->
@@ -1090,7 +987,7 @@
           </div>
         </div>
 
-        <!-- 5. PENCATATAN KARTU KUNING & KARTU MERAH (SEARCHABLE LISTBOX) -->
+        <!-- 5. PENCATATAN KARTU KUNING & KARTU MERAH -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           
           <!-- SUB-PANEL KARTU KUNING -->
@@ -1105,14 +1002,14 @@
               </span>
             </div>
 
-            <!-- Form Tambah Kartu Kuning dengan SEARCHABLE LISTBOX -->
+            <!-- Form Tambah Kartu Kuning -->
             <div class="p-3.5 rounded-2xl bg-navy-950/80 border border-amber-500/20 space-y-2.5">
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <!-- Pilih Tim -->
                 <div class="sm:col-span-4">
                   <select 
                     bind:value={yellowTeamSide}
-                    on:change={() => { selectedYellowPlayer = null; }}
+                    on:change={() => { selectedYellowPlayer = null; yellowCustomName = ""; }}
                     class="w-full bg-navy-900 border border-white/10 rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none cursor-pointer"
                   >
                     <option value="home">{selectedMatch.homeTeam.name}</option>
@@ -1120,58 +1017,27 @@
                   </select>
                 </div>
 
-                <!-- Searchable Player Picker -->
-                <div class="sm:col-span-5 relative">
+                <!-- Searchable Player Trigger Field -->
+                <div class="sm:col-span-5">
                   <button 
                     type="button" 
-                    on:click={() => isYellowPickerOpen = !isYellowPickerOpen}
-                    class="w-full bg-navy-900 border border-white/10 hover:border-amber-400 focus:border-amber-400 rounded-xl px-2.5 py-2 text-xs font-bold text-left transition flex items-center justify-between {selectedYellowPlayer ? 'text-white' : 'text-white/50'}"
+                    on:click={() => openPlayerPicker("YELLOW_CARD", yellowTeamSide)}
+                    class="w-full bg-navy-900 border border-white/10 hover:border-amber-400 focus:border-amber-400 rounded-xl px-2.5 py-2 text-xs font-bold text-left transition flex items-center justify-between"
                   >
                     <div class="flex items-center space-x-1.5 truncate">
                       {#if selectedYellowPlayer}
                         <span class="font-mono text-amber-300 font-black text-[10px]">#{selectedYellowPlayer.jerseyNumber}</span>
                         <span class="truncate font-bold text-white">{selectedYellowPlayer.fullName}</span>
-                      {:else if yellowPlayerSearch}
-                        <span class="truncate text-amber-300">"{yellowPlayerSearch}"</span>
+                      {:else if yellowCustomName}
+                        <span class="truncate text-amber-300 font-bold">👤 {yellowCustomName}</span>
                       {:else}
-                        <span class="text-white/50">🔍 Cari Pemain...</span>
+                        <span class="text-white/40">🔍 Cari Pemain...</span>
                       {/if}
                     </div>
-                    <span class="text-[10px] text-white/40">▼</span>
+                    <span class="text-[10px] text-amber-300 font-bold shrink-0 ml-1">
+                      {selectedYellowPlayer || yellowCustomName ? 'Ganti' : 'Pilih'}
+                    </span>
                   </button>
-
-                  {#if isYellowPickerOpen}
-                    <div class="absolute left-0 top-full mt-1.5 w-full z-30 bg-navy-950 border-2 border-amber-500/40 rounded-2xl shadow-2xl p-2 space-y-1.5 animate-in fade-in duration-100">
-                      <input 
-                        type="text" 
-                        placeholder="🔍 Cari nama atau no punggung..."
-                        bind:value={yellowPlayerSearch}
-                        class="w-full bg-navy-900 border border-white/20 focus:border-amber-400 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white placeholder-white/40 focus:outline-none"
-                        autofocus
-                      />
-                      <div class="max-h-40 overflow-y-auto custom-scrollbar space-y-1">
-                        {#each filteredYellowPlayers as p}
-                          <button 
-                            type="button" 
-                            on:click={() => selectYellowPlayer(p)}
-                            class="w-full text-left p-1.5 rounded-lg transition flex items-center justify-between text-xs {selectedYellowPlayer?.playerId === p.playerId ? 'bg-amber-400 text-navy-950 font-black' : 'hover:bg-navy-900 text-white/90'}"
-                          >
-                            <span class="truncate">#{p.jerseyNumber} {p.fullName}</span>
-                            <span class="text-[9px] font-mono opacity-60">{p.position || 'P'}</span>
-                          </button>
-                        {/each}
-                        {#if filteredYellowPlayers.length === 0 && yellowPlayerSearch}
-                          <button 
-                            type="button" 
-                            on:click={() => { selectedYellowPlayer = null; isYellowPickerOpen = false; }}
-                            class="w-full text-left p-1.5 rounded-lg bg-amber-500/15 text-amber-200 text-xs font-bold"
-                          >
-                            + Nama: "{yellowPlayerSearch}"
-                          </button>
-                        {/if}
-                      </div>
-                    </div>
-                  {/if}
                 </div>
 
                 <!-- Menit & Tombol Tambah -->
@@ -1225,14 +1091,14 @@
               </span>
             </div>
 
-            <!-- Form Tambah Kartu Merah dengan SEARCHABLE LISTBOX -->
+            <!-- Form Tambah Kartu Merah -->
             <div class="p-3.5 rounded-2xl bg-navy-950/80 border border-rose-500/20 space-y-2.5">
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <!-- Pilih Tim -->
                 <div class="sm:col-span-4">
                   <select 
                     bind:value={redTeamSide}
-                    on:change={() => { selectedRedPlayer = null; }}
+                    on:change={() => { selectedRedPlayer = null; redCustomName = ""; }}
                     class="w-full bg-navy-900 border border-white/10 rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none cursor-pointer"
                   >
                     <option value="home">{selectedMatch.homeTeam.name}</option>
@@ -1240,58 +1106,27 @@
                   </select>
                 </div>
 
-                <!-- Searchable Player Picker -->
-                <div class="sm:col-span-5 relative">
+                <!-- Searchable Player Trigger Field -->
+                <div class="sm:col-span-5">
                   <button 
                     type="button" 
-                    on:click={() => isRedPickerOpen = !isRedPickerOpen}
-                    class="w-full bg-navy-900 border border-white/10 hover:border-rose-400 focus:border-rose-400 rounded-xl px-2.5 py-2 text-xs font-bold text-left transition flex items-center justify-between {selectedRedPlayer ? 'text-white' : 'text-white/50'}"
+                    on:click={() => openPlayerPicker("RED_CARD", redTeamSide)}
+                    class="w-full bg-navy-900 border border-white/10 hover:border-rose-400 focus:border-rose-400 rounded-xl px-2.5 py-2 text-xs font-bold text-left transition flex items-center justify-between"
                   >
                     <div class="flex items-center space-x-1.5 truncate">
                       {#if selectedRedPlayer}
                         <span class="font-mono text-rose-300 font-black text-[10px]">#{selectedRedPlayer.jerseyNumber}</span>
                         <span class="truncate font-bold text-white">{selectedRedPlayer.fullName}</span>
-                      {:else if redPlayerSearch}
-                        <span class="truncate text-rose-300">"{redPlayerSearch}"</span>
+                      {:else if redCustomName}
+                        <span class="truncate text-rose-300 font-bold">👤 {redCustomName}</span>
                       {:else}
-                        <span class="text-white/50">🔍 Cari Pemain...</span>
+                        <span class="text-white/40">🔍 Cari Pemain...</span>
                       {/if}
                     </div>
-                    <span class="text-[10px] text-white/40">▼</span>
+                    <span class="text-[10px] text-rose-300 font-bold shrink-0 ml-1">
+                      {selectedRedPlayer || redCustomName ? 'Ganti' : 'Pilih'}
+                    </span>
                   </button>
-
-                  {#if isRedPickerOpen}
-                    <div class="absolute left-0 top-full mt-1.5 w-full z-30 bg-navy-950 border-2 border-rose-500/40 rounded-2xl shadow-2xl p-2 space-y-1.5 animate-in fade-in duration-100">
-                      <input 
-                        type="text" 
-                        placeholder="🔍 Cari nama atau no punggung..."
-                        bind:value={redPlayerSearch}
-                        class="w-full bg-navy-900 border border-white/20 focus:border-rose-400 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white placeholder-white/40 focus:outline-none"
-                        autofocus
-                      />
-                      <div class="max-h-40 overflow-y-auto custom-scrollbar space-y-1">
-                        {#each filteredRedPlayers as p}
-                          <button 
-                            type="button" 
-                            on:click={() => selectRedPlayer(p)}
-                            class="w-full text-left p-1.5 rounded-lg transition flex items-center justify-between text-xs {selectedRedPlayer?.playerId === p.playerId ? 'bg-rose-600 text-white font-black' : 'hover:bg-navy-900 text-white/90'}"
-                          >
-                            <span class="truncate">#{p.jerseyNumber} {p.fullName}</span>
-                            <span class="text-[9px] font-mono opacity-60">{p.position || 'P'}</span>
-                          </button>
-                        {/each}
-                        {#if filteredRedPlayers.length === 0 && redPlayerSearch}
-                          <button 
-                            type="button" 
-                            on:click={() => { selectedRedPlayer = null; isRedPickerOpen = false; }}
-                            class="w-full text-left p-1.5 rounded-lg bg-rose-500/15 text-rose-200 text-xs font-bold"
-                          >
-                            + Nama: "{redPlayerSearch}"
-                          </button>
-                        {/if}
-                      </div>
-                    </div>
-                  {/if}
                 </div>
 
                 <!-- Menit & Tombol Tambah -->
@@ -1493,6 +1328,219 @@
           <p class="text-xs text-white/50">Belum ada pertandingan yang selesai.</p>
         </div>
       {/if}
+    </div>
+  {/if}
+
+  <!-- ================= DEDICATED SEARCHABLE PLAYER PICKER MODAL ================= -->
+  {#if activePlayerPicker}
+    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150">
+      <div class="max-w-md w-full bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 border-2 border-brand-500/40 rounded-3xl p-6 shadow-2xl space-y-4 text-left animate-in zoom-in-95 duration-150">
+        
+        <!-- Modal Header -->
+        <div class="flex justify-between items-center pb-3 border-b border-white/10">
+          <div class="flex items-center space-x-2.5">
+            <span class="text-2xl">
+              {activePlayerPicker.target === 'GOAL' ? '⚽' : activePlayerPicker.target === 'YELLOW_CARD' ? '🟨' : '🟥'}
+            </span>
+            <div>
+              <h3 class="text-base font-black text-white font-heading">
+                {activePlayerPicker.target === 'GOAL' ? 'Pilih Pencetak Gol' : activePlayerPicker.target === 'YELLOW_CARD' ? 'Pilih Penerima Kartu Kuning' : 'Pilih Penerima Kartu Merah'}
+              </h3>
+              <p class="text-xs text-teal-300/70 font-mono">Tim: <strong class="text-brand-300">{pickerTeamName}</strong></p>
+            </div>
+          </div>
+          <button 
+            type="button" 
+            on:click={closePlayerPicker}
+            class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white font-bold text-sm flex items-center justify-center transition border border-white/10"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Search Input Bar -->
+        <div class="relative">
+          <input 
+            type="text" 
+            placeholder="🔍 Cari nama atlet atau nomor punggung..."
+            bind:value={playerPickerSearchQuery}
+            class="w-full bg-navy-900/90 border border-white/20 focus:border-brand-400 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white placeholder-white/40 focus:outline-none shadow-inner"
+            autofocus
+          />
+          {#if playerPickerSearchQuery}
+            <button 
+              type="button" 
+              on:click={() => playerPickerSearchQuery = ''} 
+              class="absolute right-3 top-2.5 text-xs text-white/50 hover:text-white"
+            >✕</button>
+          {/if}
+        </div>
+
+        <!-- Scrollable Player List -->
+        <div class="max-h-64 overflow-y-auto custom-scrollbar space-y-1.5 p-1 rounded-2xl bg-navy-900/40 border border-white/5">
+          {#each filteredPickerPlayers as p}
+            <button 
+              type="button" 
+              on:click={() => handleSelectPlayerFromPicker(p)}
+              class="w-full p-2.5 rounded-xl border border-white/5 hover:border-brand-400/40 hover:bg-brand-500/15 text-left transition flex items-center justify-between group text-xs"
+            >
+              <div class="flex items-center space-x-3 min-w-0">
+                <span class="w-8 h-8 rounded-lg bg-navy-950 group-hover:bg-brand-500 text-brand-300 group-hover:text-navy-950 font-black font-mono text-xs flex items-center justify-center border border-white/10 transition">
+                  #{p.jerseyNumber}
+                </span>
+                <div class="min-w-0">
+                  <span class="font-bold text-white block truncate group-hover:text-brand-200">{p.fullName}</span>
+                  <div class="flex items-center space-x-1.5 mt-0.5">
+                    <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-white/5 text-white/50">{p.position || 'P'}</span>
+                    <span class="text-[9px] font-mono {p.status === 'P' ? 'text-brand-300 font-bold' : 'text-white/40'}">{p.status === 'P' ? '★ Inti' : 'Cadangan'}</span>
+                  </div>
+                </div>
+              </div>
+              <span class="text-xs text-brand-300 font-bold opacity-0 group-hover:opacity-100 transition">Pilih →</span>
+            </button>
+          {/each}
+
+          {#if filteredPickerPlayers.length === 0 && playerPickerSearchQuery}
+            <div class="p-3 text-center space-y-2">
+              <p class="text-xs text-white/50">Atlet tidak ditemukan di daftar DSP resmi.</p>
+              <button 
+                type="button" 
+                on:click={() => handleSelectCustomNameFromPicker(playerPickerSearchQuery)}
+                class="w-full py-2.5 rounded-xl bg-brand-500 text-navy-950 font-black text-xs shadow-md transition"
+              >
+                + Gunakan Nama: "{playerPickerSearchQuery}"
+              </button>
+            </div>
+          {/if}
+        </div>
+
+        <!-- Footer -->
+        <div class="pt-2 flex justify-end">
+          <button 
+            type="button" 
+            on:click={closePlayerPicker}
+            class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold border border-white/10 transition"
+          >
+            Tutup
+          </button>
+        </div>
+
+      </div>
+    </div>
+  {/if}
+
+  <!-- ================= SEARCHABLE MATCH PICKER MODAL ================= -->
+  {#if isMatchPickerModalOpen}
+    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150">
+      <div class="max-w-xl w-full bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 border-2 border-brand-500/40 rounded-3xl p-6 shadow-2xl space-y-4 text-left animate-in zoom-in-95 duration-150">
+        
+        <!-- Header -->
+        <div class="flex justify-between items-center pb-3 border-b border-white/10">
+          <div>
+            <h3 class="text-base font-black text-white font-heading flex items-center space-x-2">
+              <span>🔄 Pilih Jadwal Pertandingan Aktif</span>
+            </h3>
+            <p class="text-xs text-teal-300/60 font-mono">Hanya menampilkan pertandingan yang belum selesai ({unfinishedMatches.length} Laga)</p>
+          </div>
+          <button 
+            type="button" 
+            on:click={() => isMatchPickerModalOpen = false}
+            class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white font-bold text-sm flex items-center justify-center transition border border-white/10"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Search Bar & Status Filter -->
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div class="relative flex-1">
+            <input 
+              type="text" 
+              placeholder="🔍 Cari tim, venue, atau tanggal..."
+              bind:value={matchPickerSearch}
+              class="w-full bg-navy-900/90 border border-white/20 focus:border-brand-400 rounded-xl px-3.5 py-2 text-xs font-bold text-white placeholder-white/40 focus:outline-none"
+              autofocus
+            />
+            {#if matchPickerSearch}
+              <button type="button" on:click={() => matchPickerSearch = ''} class="absolute right-2.5 top-2 text-xs text-white/50 hover:text-white">✕</button>
+            {/if}
+          </div>
+
+          <div class="inline-flex rounded-xl bg-navy-900 p-1 border border-white/10 shrink-0">
+            <button 
+              type="button"
+              on:click={() => matchPickerFilter = "ALL"}
+              class="px-3 py-1 rounded-lg text-xs font-bold transition {matchPickerFilter === 'ALL' ? 'bg-brand-500 text-navy-950 font-black' : 'text-white/60 hover:text-white'}"
+            >
+              Semua ({unfinishedMatches.length})
+            </button>
+            <button 
+              type="button"
+              on:click={() => matchPickerFilter = "LIVE"}
+              class="px-3 py-1 rounded-lg text-xs font-bold transition {matchPickerFilter === 'LIVE' ? 'bg-rose-500 text-white font-black' : 'text-white/60 hover:text-white'}"
+            >
+              🔴 Live
+            </button>
+            <button 
+              type="button"
+              on:click={() => matchPickerFilter = "SCHEDULED"}
+              class="px-3 py-1 rounded-lg text-xs font-bold transition {matchPickerFilter === 'SCHEDULED' ? 'bg-brand-500 text-navy-950 font-black' : 'text-white/60 hover:text-white'}"
+            >
+              📅 Terjadwal
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Match Options -->
+        <div class="max-h-72 overflow-y-auto custom-scrollbar space-y-2 p-1">
+          {#each filteredUnfinishedMatches as m}
+            <button 
+              type="button" 
+              on:click={() => { selectedMatchId = m.id; isMatchPickerModalOpen = false; }}
+              class="w-full text-left p-3.5 rounded-2xl border transition flex items-center justify-between gap-3 {
+                selectedMatch?.id === m.id 
+                  ? 'bg-gradient-to-r from-brand-500/25 to-teal-500/15 border-brand-400 ring-1 ring-brand-400 shadow-lg' 
+                  : 'bg-navy-900/60 border-white/10 hover:border-brand-500/30 hover:bg-navy-900'
+              }"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center space-x-2">
+                  <span class="text-[10px] font-mono font-black px-1.5 py-0.2 rounded {m.status === 'LIVE' ? 'bg-rose-500 text-white animate-pulse' : 'bg-brand-500/20 text-brand-300'}">
+                    {m.status === 'LIVE' ? 'LIVE' : 'SCHEDULED'}
+                  </span>
+                  <span class="text-xs font-bold text-white truncate">
+                    {m.homeTeam.name} vs {m.awayTeam.name}
+                  </span>
+                </div>
+                <p class="text-[11px] text-teal-300/60 font-mono mt-0.5 truncate">
+                  {m.competitionTitle} ({m.ageCategory}) • 📍 {m.venue} • 📅 {m.matchDate}
+                </p>
+              </div>
+
+              <div class="text-right shrink-0">
+                <span class="font-mono text-sm font-black text-brand-300 bg-navy-950 px-2.5 py-1 rounded-xl border border-white/10">
+                  {m.homeScore} - {m.awayScore}
+                </span>
+              </div>
+            </button>
+          {/each}
+
+          {#if filteredUnfinishedMatches.length === 0}
+            <p class="text-xs text-white/50 italic py-6 text-center">Tidak ada jadwal yang cocok dengan filter pencarian.</p>
+          {/if}
+        </div>
+
+        <div class="pt-2 flex justify-end">
+          <button 
+            type="button" 
+            on:click={() => isMatchPickerModalOpen = false}
+            class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold border border-white/10 transition"
+          >
+            Tutup
+          </button>
+        </div>
+
+      </div>
     </div>
   {/if}
 
