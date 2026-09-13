@@ -118,6 +118,141 @@
   let isSubmitting = false;
   let submitSuccess = false;
 
+  // 3. SEARCH, FILTER & SORT STATE (Dirancang ramah pengguna awam)
+  let searchQuery = "";
+  let selectedPositionFilter: "ALL" | "GK" | "ANCHOR" | "FLANK" | "PIVOT" = "ALL";
+  let selectedStatusFilter: "ALL" | "SELECTED" | "STARTING" | "SUB" | "UNSELECTED" = "ALL";
+  let sortBy: "JERSEY_ASC" | "JERSEY_DESC" | "NAME_ASC" | "NAME_DESC" | "SELECTED_FIRST" | "POSITION" = "JERSEY_ASC";
+
+  const positionOrder: Record<string, number> = {
+    GK: 1,
+    ANCHOR: 2,
+    FLANK: 3,
+    PIVOT: 4,
+  };
+
+  // Hitung jumlah atlet per posisi untuk badge filter
+  $: countGk = rosterState.filter(r => r.isGk || r.player.position === "GK").length;
+  $: countAnchor = rosterState.filter(r => r.player.position === "ANCHOR").length;
+  $: countFlank = rosterState.filter(r => r.player.position === "FLANK").length;
+  $: countPivot = rosterState.filter(r => r.player.position === "PIVOT").length;
+
+  // Reactive filtered and sorted roster
+  $: filteredRoster = rosterState
+    .filter(item => {
+      // 1. Search filter (nama, panggilan, nomor punggung)
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchName = item.player.fullName.toLowerCase().includes(q);
+        const matchNick = (item.player.nickname || "").toLowerCase().includes(q);
+        const matchJersey = String(item.player.jerseyNumber ?? "").includes(q);
+        const matchPos = (item.player.position || "").toLowerCase().includes(q);
+        if (!matchName && !matchNick && !matchJersey && !matchPos) return false;
+      }
+
+      // 2. Position filter
+      if (selectedPositionFilter !== "ALL") {
+        if (selectedPositionFilter === "GK") {
+          if (!item.isGk && item.player.position !== "GK") return false;
+        } else if (item.player.position !== selectedPositionFilter) {
+          return false;
+        }
+      }
+
+      // 3. Selection status filter
+      if (selectedStatusFilter === "SELECTED" && !item.selected) return false;
+      if (selectedStatusFilter === "UNSELECTED" && item.selected) return false;
+      if (selectedStatusFilter === "STARTING" && (!item.selected || item.status !== "P")) return false;
+      if (selectedStatusFilter === "SUB" && (!item.selected || item.status !== "S")) return false;
+
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "SELECTED_FIRST") {
+        if (a.selected !== b.selected) return a.selected ? -1 : 1;
+        if (a.status === "P" && b.status !== "P") return -1;
+        if (b.status === "P" && a.status !== "P") return 1;
+        return (a.player.jerseyNumber || 999) - (b.player.jerseyNumber || 999);
+      }
+      if (sortBy === "JERSEY_ASC") {
+        return (a.player.jerseyNumber || 999) - (b.player.jerseyNumber || 999);
+      }
+      if (sortBy === "JERSEY_DESC") {
+        return (b.player.jerseyNumber || 0) - (a.player.jerseyNumber || 0);
+      }
+      if (sortBy === "NAME_ASC") {
+        return a.player.fullName.localeCompare(b.player.fullName);
+      }
+      if (sortBy === "NAME_DESC") {
+        return b.player.fullName.localeCompare(a.player.fullName);
+      }
+      if (sortBy === "POSITION") {
+        const posA = a.player.position || "";
+        const posB = b.player.position || "";
+        const orderA = positionOrder[posA] ?? 99;
+        const orderB = positionOrder[posB] ?? 99;
+        if (orderA !== orderB) return orderA - orderB;
+        return (a.player.jerseyNumber || 999) - (b.player.jerseyNumber || 999);
+      }
+      return 0;
+    });
+
+  // Aksi Cepat: Pilih otomatis 14 pemain teratas
+  function handleAutoSelectFirst14() {
+    validationMessage = "";
+    let pCount = 0;
+    let sCount = 0;
+    let hasGk = false;
+    let hasCaptain = false;
+
+    rosterState = rosterState.map((item, idx) => {
+      if (idx < 14) {
+        const isInti = pCount < 5;
+        if (isInti) pCount++;
+        else sCount++;
+
+        const isGk = item.player.position === "GK" || (!hasGk && idx === 0);
+        if (isGk) hasGk = true;
+
+        const isCap = !hasCaptain && idx === 0;
+        if (isCap) hasCaptain = true;
+
+        return {
+          ...item,
+          selected: true,
+          status: isInti ? "P" : "S",
+          isCaptain: isCap,
+          isGk: isGk,
+        };
+      }
+      return {
+        ...item,
+        selected: false,
+        status: "N",
+        isCaptain: false,
+      };
+    });
+  }
+
+  // Aksi Cepat: Kosongkan semua pilihan
+  function handleResetSelection() {
+    validationMessage = "";
+    rosterState = rosterState.map(item => ({
+      ...item,
+      selected: false,
+      status: "N",
+      isCaptain: false,
+    }));
+  }
+
+  // Aksi Cepat: Reset semua filter pencarian
+  function handleResetFilters() {
+    searchQuery = "";
+    selectedPositionFilter = "ALL";
+    selectedStatusFilter = "ALL";
+    sortBy = "JERSEY_ASC";
+  }
+
   function togglePlayerSelection(item: SelectablePlayer) {
     if (!item.selected && totalSelected >= 14) {
       validationMessage = "⚠️ Kuota maksimal 14 pemain sudah penuh! Lepas salah satu pemain terlebih dahulu sebelum menambah pemain baru.";
@@ -397,6 +532,174 @@
         </div>
       {/if}
 
+      <!-- TOOLBAR: PENCARIAN, FILTER POSISI, FILTER STATUS DSP & SORTIR -->
+      <div class="p-4 rounded-2xl bg-navy-950/80 border border-brand-500/25 space-y-3.5 shadow-lg">
+        
+        <!-- Baris 1: Search Input & Dropdown Sortir & Quick Action Buttons -->
+        <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          
+          <!-- Search Input -->
+          <div class="relative flex-1">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-teal-400">🔍</span>
+            <input 
+              type="text" 
+              bind:value={searchQuery}
+              placeholder="Cari nama atlet, panggilan, atau nomor punggung (contoh: 10, Ilham, Fahri)..."
+              class="w-full bg-navy-900/90 border border-brand-500/30 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-teal-200/40 focus:outline-none focus:border-brand-400 transition"
+            />
+            {#if searchQuery}
+              <button 
+                type="button"
+                on:click={() => searchQuery = ''}
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-teal-300/50 hover:text-white font-bold text-xs"
+                title="Hapus kata kunci pencarian"
+              >
+                ✕
+              </button>
+            {/if}
+          </div>
+
+          <!-- Sortir Selector & Quick Actions -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center space-x-1.5 bg-navy-900 border border-brand-500/30 rounded-xl px-2.5 py-1 text-xs">
+              <span class="text-teal-300/70 font-semibold text-[11px] whitespace-nowrap">Urutkan:</span>
+              <select 
+                bind:value={sortBy}
+                class="bg-transparent text-brand-300 font-bold text-xs focus:outline-none cursor-pointer"
+              >
+                <option value="JERSEY_ASC">🔢 No. Punggung (1 → 99)</option>
+                <option value="JERSEY_DESC">🔢 No. Punggung (99 → 1)</option>
+                <option value="SELECTED_FIRST">✅ Yang Masuk DSP di Atas</option>
+                <option value="NAME_ASC">🔤 Nama Atlet (A → Z)</option>
+                <option value="NAME_DESC">🔤 Nama Atlet (Z → A)</option>
+                <option value="POSITION">⚽ Posisi (Kiper → Pivot)</option>
+              </select>
+            </div>
+
+            <!-- Quick Auto-Select Button -->
+            <button 
+              type="button"
+              on:click={handleAutoSelectFirst14}
+              class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-brand-400 hover:from-teal-400 hover:to-brand-300 text-navy-950 font-black text-xs transition shadow flex items-center space-x-1"
+              title="Otomatis pilih 14 atlet urutan teratas (5 Inti + 9 Cadangan)"
+            >
+              <span>⚡</span>
+              <span>Pilih 14 Otomatis</span>
+            </button>
+
+            <!-- Reset Selection Button -->
+            <button 
+              type="button"
+              on:click={handleResetSelection}
+              class="px-2.5 py-1.5 rounded-xl bg-navy-900 hover:bg-rose-500/20 text-teal-300 hover:text-rose-300 border border-brand-500/20 text-xs font-semibold transition"
+              title="Kosongkan seluruh centang pilihan DSP"
+            >
+              🔄 Reset Pilihan
+            </button>
+          </div>
+        </div>
+
+        <!-- Baris 2: Filter Posisi & Filter Status DSP -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-brand-500/15 text-xs">
+          
+          <!-- Filter Posisi Tabs -->
+          <div class="flex items-center space-x-1.5 overflow-x-auto custom-scrollbar pb-1 sm:pb-0">
+            <span class="text-teal-300/60 text-[11px] font-semibold whitespace-nowrap mr-1">Posisi:</span>
+            
+            <button 
+              type="button"
+              on:click={() => selectedPositionFilter = 'ALL'}
+              class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition whitespace-nowrap {selectedPositionFilter === 'ALL' ? 'bg-brand-500 text-navy-950 shadow' : 'bg-navy-900/80 text-teal-200/70 hover:text-white border border-brand-500/20'}"
+            >
+              Semua ({rosterState.length})
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedPositionFilter = 'GK'}
+              class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition whitespace-nowrap flex items-center space-x-1 {selectedPositionFilter === 'GK' ? 'bg-teal-400 text-navy-950 shadow' : 'bg-navy-900/80 text-teal-200/70 hover:text-white border border-brand-500/20'}"
+            >
+              <span>🧤 Kiper</span>
+              <span class="font-mono text-[10px] px-1 rounded bg-navy-950/40">{countGk}</span>
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedPositionFilter = 'ANCHOR'}
+              class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition whitespace-nowrap flex items-center space-x-1 {selectedPositionFilter === 'ANCHOR' ? 'bg-indigo-400 text-navy-950 shadow' : 'bg-navy-900/80 text-teal-200/70 hover:text-white border border-brand-500/20'}"
+            >
+              <span>🛡️ Anchor</span>
+              <span class="font-mono text-[10px] px-1 rounded bg-navy-950/40">{countAnchor}</span>
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedPositionFilter = 'FLANK'}
+              class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition whitespace-nowrap flex items-center space-x-1 {selectedPositionFilter === 'FLANK' ? 'bg-amber-400 text-navy-950 shadow' : 'bg-navy-900/80 text-teal-200/70 hover:text-white border border-brand-500/20'}"
+            >
+              <span>⚡ Flank</span>
+              <span class="font-mono text-[10px] px-1 rounded bg-navy-950/40">{countFlank}</span>
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedPositionFilter = 'PIVOT'}
+              class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition whitespace-nowrap flex items-center space-x-1 {selectedPositionFilter === 'PIVOT' ? 'bg-rose-400 text-navy-950 shadow' : 'bg-navy-900/80 text-teal-200/70 hover:text-white border border-brand-500/20'}"
+            >
+              <span>🎯 Pivot</span>
+              <span class="font-mono text-[10px] px-1 rounded bg-navy-950/40">{countPivot}</span>
+            </button>
+          </div>
+
+          <!-- Filter Status DSP Tabs -->
+          <div class="flex items-center space-x-1.5 overflow-x-auto custom-scrollbar pb-1 sm:pb-0">
+            <span class="text-teal-300/60 text-[11px] font-semibold whitespace-nowrap mr-1">Status:</span>
+
+            <button 
+              type="button"
+              on:click={() => selectedStatusFilter = 'ALL'}
+              class="px-2 py-0.5 rounded-lg text-[10px] font-bold transition whitespace-nowrap {selectedStatusFilter === 'ALL' ? 'bg-brand-500/30 text-brand-300 border border-brand-400/50' : 'bg-navy-900 text-teal-300/50 hover:text-white'}"
+            >
+              Semua
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedStatusFilter = 'SELECTED'}
+              class="px-2 py-0.5 rounded-lg text-[10px] font-bold transition whitespace-nowrap {selectedStatusFilter === 'SELECTED' ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-400/50' : 'bg-navy-900 text-teal-300/50 hover:text-white'}"
+            >
+              ✅ Terpilih ({totalSelected})
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedStatusFilter = 'STARTING'}
+              class="px-2 py-0.5 rounded-lg text-[10px] font-bold transition whitespace-nowrap {selectedStatusFilter === 'STARTING' ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-400/50' : 'bg-navy-900 text-teal-300/50 hover:text-white'}"
+            >
+              ⭐ Inti ({startingCount})
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedStatusFilter = 'SUB'}
+              class="px-2 py-0.5 rounded-lg text-[10px] font-bold transition whitespace-nowrap {selectedStatusFilter === 'SUB' ? 'bg-blue-500/30 text-blue-300 border border-blue-400/50' : 'bg-navy-900 text-teal-300/50 hover:text-white'}"
+            >
+              🔄 Cadangan ({subCount})
+            </button>
+
+            <button 
+              type="button"
+              on:click={() => selectedStatusFilter = 'UNSELECTED'}
+              class="px-2 py-0.5 rounded-lg text-[10px] font-bold transition whitespace-nowrap {selectedStatusFilter === 'UNSELECTED' ? 'bg-slate-700 text-slate-200 border border-slate-500' : 'bg-navy-900 text-teal-300/50 hover:text-white'}"
+            >
+              Belum ({rosterState.length - totalSelected})
+            </button>
+          </div>
+
+        </div>
+
+      </div>
+
       <!-- Players Selection Matrix Table -->
       <div class="space-y-2">
         <div class="flex items-center justify-between">
@@ -404,7 +707,9 @@
             <span>✅</span>
             <span>Daftar Pemain Terverifikasi (Hanya Atlet APPROVED yang dapat masuk DSP)</span>
           </span>
-          <span class="text-[11px] text-teal-300/60 font-mono">Tersedia: {eligiblePlayers.length} atlet</span>
+          <span class="text-[11px] text-teal-300/60 font-mono">
+            Menampilkan: <strong class="text-brand-300 font-bold">{filteredRoster.length}</strong> dari {rosterState.length} atlet
+          </span>
         </div>
 
         <div class="overflow-x-auto rounded-2xl border border-brand-500/20">
@@ -427,8 +732,23 @@
                     Tidak ada pemain terverifikasi (APPROVED) yang terdaftar pada klub ini.
                   </td>
                 </tr>
+              {:else if filteredRoster.length === 0}
+                <tr>
+                  <td colspan="7" class="py-8 text-center text-teal-200/70 space-y-2">
+                    <div class="text-2xl">🔍</div>
+                    <div class="text-sm font-bold text-white">Tidak ada pemain yang sesuai dengan filter pencarian "{searchQuery}"</div>
+                    <p class="text-xs text-teal-200/50">Silakan periksa ejaan atau reset filter untuk menampilkan semua pemain.</p>
+                    <button 
+                      type="button"
+                      on:click={handleResetFilters}
+                      class="mt-2 px-3.5 py-1.5 rounded-xl bg-brand-500/20 text-brand-300 text-xs font-bold border border-brand-400/30 hover:bg-brand-500 hover:text-navy-950 transition"
+                    >
+                      🧹 Reset Pencarian & Filter
+                    </button>
+                  </td>
+                </tr>
               {:else}
-                {#each rosterState as item}
+                {#each filteredRoster as item}
                   {@const isMaxReached = totalSelected >= 14 && !item.selected}
                   <tr class="hover:bg-brand-500/5 transition {item.status === 'P' ? 'bg-brand-500/10' : item.status === 'S' ? 'bg-navy-950/40' : 'opacity-60'}">
                     
