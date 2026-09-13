@@ -6,6 +6,7 @@
   import DeleteMatchModal from "$lib/components/admin/DeleteMatchModal.svelte";
   import MatchReportModal from "$lib/components/admin/MatchReportModal.svelte";
   import MatchDspSubmissionModal from "$lib/components/manager/MatchDspSubmissionModal.svelte";
+  import QuickScoreModal from "$lib/components/admin/QuickScoreModal.svelte";
 
   export let data: any = undefined;
 
@@ -16,6 +17,7 @@
   let dspPromptMatch: Match | null = null;
   let activeDspMatch: Match | null = null;
   let activeDspSide: "teamA" | "teamB" = "teamA";
+  let scoringMatch: Match | null = null;
 
   // Filters
   let selectedCompetition = "ALL";
@@ -299,7 +301,12 @@
 
               <!-- Status / Score -->
               <td class="py-3.5 px-3">
-                <div>
+                <button 
+                  type="button"
+                  on:click={() => scoringMatch = match}
+                  class="text-left group cursor-pointer hover:opacity-90 transition block"
+                  title="Klik untuk input / update skor hasil pertandingan"
+                >
                   {#if match.status === 'LIVE'}
                     <div class="flex items-center space-x-2">
                       <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse shadow-sm">
@@ -309,12 +316,12 @@
                         {match.homeScore} - {match.awayScore}
                       </span>
                     </div>
-                  {:else if match.status === 'COMPLETED'}
-                    <div class="space-y-1">
+                  {:else if match.status === 'COMPLETED' || match.status === 'FT'}
+                    <div class="space-y-0.5">
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                         ✓ FT (Selesai)
                       </span>
-                      <div class="font-mono font-bold text-xs text-white">
+                      <div class="font-mono font-bold text-xs text-white group-hover:text-brand-300 transition">
                         {match.homeScore} - {match.awayScore}
                       </div>
                     </div>
@@ -323,17 +330,31 @@
                       ⚠️ Ditunda
                     </span>
                   {:else}
-                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-navy-950 text-teal-300/80 border border-brand-500/20">
-                      📅 Terjadwal
-                    </span>
+                    <div class="space-y-0.5">
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-navy-950 text-teal-300/80 border border-brand-500/20 group-hover:border-brand-400/50">
+                        📅 Terjadwal
+                      </span>
+                      <div class="text-[10px] text-teal-300/50 font-mono group-hover:text-brand-300 transition">
+                        + Input Skor
+                      </div>
+                    </div>
                   {/if}
-                </div>
+                </button>
               </td>
 
               <!-- CRUD Action Buttons -->
               <td class="py-3.5 px-4 text-right">
                 <div class="flex items-center justify-end space-x-1.5">
                   
+                  <!-- Input Hasil / Skor Cepat Button -->
+                  <button 
+                    on:click={() => scoringMatch = match}
+                    class="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-400/40 transition text-xs font-bold"
+                    title="Input & Perbarui Hasil Pertandingan / Skor (FT/LIVE)"
+                  >
+                    🏆
+                  </button>
+
                   <!-- Input DSP Button (Superadmin / Panpel) -->
                   <button 
                     on:click={() => dspPromptMatch = match}
@@ -538,6 +559,11 @@
       ) || null}
       onClose={() => { activeDspMatch = null; dspPromptMatch = null; }}
     />
+  {/if}
+
+  <!-- Quick Score Modal -->
+  {#if scoringMatch}
+    <QuickScoreModal match={scoringMatch} onClose={() => scoringMatch = null} />
   {/if}
 
 </div>
