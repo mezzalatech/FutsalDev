@@ -183,6 +183,9 @@ export interface Match {
   groupName: string;
   status: "SCHEDULED" | "LIVE" | "FT" | "POSTPONED" | "COMPLETED";
   currentMinute?: number;
+  dspTeamA?: TeamDSP;
+  dspTeamB?: TeamDSP;
+  reportDetails?: any;
   events?: MatchEvent[];
 }
 

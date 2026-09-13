@@ -14,8 +14,38 @@
   let selectedDspMatch: Match | null = null;
   let showLogoModal = false;
 
-  $: currentAcademy = $academiesStore.find(a => a.name.includes("Vamos") || a.id === $authStore?.academyId) || $academiesStore[0];
+  $: currentAcademy = ($authStore?.academyId ? $academiesStore.find(a => a.id === $authStore.academyId) : null)
+    || ($authStore?.academyName ? $academiesStore.find(a => a.name.toLowerCase().includes($authStore.academyName!.toLowerCase())) : null)
+    || $academiesStore.find(a => a.name.includes("Vamos"))
+    || $academiesStore[0];
   $: academyLogo = currentAcademy?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80";
+
+  $: myTeams = $teamsStore.filter(t => t.academyId === currentAcademy?.id || (currentAcademy && t.name.toLowerCase().includes(currentAcademy.name.toLowerCase())));
+  $: myTeamIds = new Set(myTeams.map(t => t.id));
+
+  let showAllLeagueMatches = false;
+
+  function getMatchTeamSide(match: Match): { teamSide: "teamA" | "teamB", teamName: string, teamId: string, isParticipant: boolean } {
+    if (!currentAcademy) return { teamSide: "teamA", teamName: match.homeTeam.name, teamId: match.homeTeam.id, isParticipant: true };
+    const acadName = currentAcademy.name.toLowerCase();
+    const isHome = myTeamIds.has(match.homeTeam.id) || (match.homeTeam.name && match.homeTeam.name.toLowerCase().includes(acadName));
+    const isAway = myTeamIds.has(match.awayTeam.id) || (match.awayTeam.name && match.awayTeam.name.toLowerCase().includes(acadName));
+    
+    if (isHome) {
+      return { teamSide: "teamA", teamName: match.homeTeam.name, teamId: match.homeTeam.id, isParticipant: true };
+    }
+    if (isAway) {
+      return { teamSide: "teamB", teamName: match.awayTeam.name, teamId: match.awayTeam.id, isParticipant: true };
+    }
+    return { teamSide: "teamA", teamName: match.homeTeam.name, teamId: match.homeTeam.id, isParticipant: false };
+  }
+
+  // Filter matches for current academy
+  $: myMatches = $matchesStore.filter(m => {
+    if (showAllLeagueMatches) return true;
+    const side = getMatchTeamSide(m);
+    return side.isParticipant;
+  });
 
   function handleSaveAcademyLogo(newUrl: string) {
     if (currentAcademy) {
@@ -40,9 +70,6 @@
   let validationError = "";
 
   $: ageCheck = validatePlayerAge(newPlayerDob, newCategory);
-
-  // Filter matches for Vamos Academy
-  $: myMatches = $matchesStore.filter(m => m.homeTeam.name.includes("Vamos") || m.awayTeam.name.includes("Vamos") || true);
 
   // Transfer / Mutasi State
   let showTransferModal = false;
@@ -195,42 +222,76 @@
         </div>
         <p class="text-xs text-teal-200/60">Wajib diisi & dikunci manajer tim paling lambat 60 menit sebelum kick-off untuk pengawas pertandingan</p>
       </div>
+      {#if myMatches.length === 0}
+        <button 
+          on:click={() => showAllLeagueMatches = !showAllLeagueMatches}
+          class="px-3 py-1.5 rounded-xl bg-navy-900 border border-brand-500/30 text-teal-300 text-xs font-bold hover:bg-brand-500/20"
+        >
+          {showAllLeagueMatches ? 'Tampilkan Jadwal Klub Saja' : 'Lihat Semua Jadwal Liga (Simulasi DSP)'}
+        </button>
+      {/if}
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {#each myMatches as match}
-        {@const existingReport = $matchReportsStore[match.id]}
-        {@const hasDSP = !!existingReport?.teamA?.isLocked}
-        <div class="p-4 rounded-2xl bg-navy-950/70 border border-brand-500/20 space-y-3 flex flex-col justify-between">
-          <div class="flex justify-between items-start text-xs">
-            <span class="px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-300 text-[10px] font-bold border border-brand-400/30">
-              {match.competitionTitle}
-            </span>
-            <span class="font-mono text-teal-300/60 text-[11px]">{match.matchDate}</span>
-          </div>
+    {#if myMatches.length === 0}
+      <div class="p-6 rounded-2xl bg-navy-950/60 border border-brand-500/20 text-center space-y-3">
+        <span class="text-3xl">🗓️</span>
+        <h3 class="text-sm font-bold text-white">Belum Ada Jadwal Laga Aktif untuk {currentAcademy?.name}</h3>
+        <p class="text-xs text-teal-200/60 max-w-md mx-auto">Jadwal pertandingan resmi akan muncul di sini setelah Panpel menetapkan jadwal pekan liga.</p>
+        <button 
+          on:click={() => showAllLeagueMatches = true}
+          class="px-4 py-2 rounded-xl bg-brand-500 text-navy-950 text-xs font-black shadow-md hover:bg-brand-400 transition"
+        >
+          Buka Jadwal Liga untuk Tes Input DSP
+        </button>
+      </div>
+    {:else}
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {#each myMatches as match}
+          {@const existingReport = $matchReportsStore[match.id]}
+          {@const sideInfo = getMatchTeamSide(match)}
+          {@const teamDSP = existingReport ? (sideInfo.teamSide === "teamA" ? existingReport.teamA : existingReport.teamB) : null}
+          {@const hasDSP = !!teamDSP?.isLocked}
+          <div class="p-4 rounded-2xl bg-navy-950/70 border border-brand-500/20 space-y-3 flex flex-col justify-between">
+            <div class="flex justify-between items-start text-xs">
+              <span class="px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-300 text-[10px] font-bold border border-brand-400/30">
+                {match.competitionTitle}
+              </span>
+              <span class="font-mono text-teal-300/60 text-[11px]">{match.matchDate}</span>
+            </div>
 
-          <div class="flex items-center justify-between py-1">
-            <div class="font-bold text-white text-sm">{match.homeTeam.name}</div>
-            <div class="text-xs font-mono font-black text-brand-300 px-2 py-0.5 rounded bg-navy-900 border border-brand-500/20">VS</div>
-            <div class="font-bold text-white text-sm text-right">{match.awayTeam.name}</div>
-          </div>
+            <div class="flex items-center justify-between py-1">
+              <div class="font-bold text-white text-sm {sideInfo.teamSide === 'teamA' && sideInfo.isParticipant ? 'text-brand-300 underline decoration-brand-400 decoration-2 underline-offset-4' : ''}">
+                {match.homeTeam.name}
+                {#if sideInfo.teamSide === 'teamA' && sideInfo.isParticipant}
+                  <span class="text-[9px] bg-brand-500/20 text-brand-300 px-1 rounded ml-1 font-normal">Klub Anda</span>
+                {/if}
+              </div>
+              <div class="text-xs font-mono font-black text-brand-300 px-2 py-0.5 rounded bg-navy-900 border border-brand-500/20">VS</div>
+              <div class="font-bold text-white text-sm text-right {sideInfo.teamSide === 'teamB' && sideInfo.isParticipant ? 'text-brand-300 underline decoration-brand-400 decoration-2 underline-offset-4' : ''}">
+                {#if sideInfo.teamSide === 'teamB' && sideInfo.isParticipant}
+                  <span class="text-[9px] bg-brand-500/20 text-brand-300 px-1 rounded mr-1 font-normal">Klub Anda</span>
+                {/if}
+                {match.awayTeam.name}
+              </div>
+            </div>
 
-          <div class="text-[11px] text-teal-200/60 flex justify-between items-center pt-2 border-t border-brand-500/10">
-            <span>📍 {match.venue}</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {hasDSP ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">
-              {hasDSP ? '✓ DSP Terkunci' : '⏳ Siap Diisi'}
-            </span>
-          </div>
+            <div class="text-[11px] text-teal-200/60 flex justify-between items-center pt-2 border-t border-brand-500/10">
+              <span>📍 {match.venue}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {hasDSP ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">
+                {hasDSP ? '✓ DSP Terkunci' : '⏳ Siap Diisi'} ({sideInfo.teamSide === 'teamA' ? 'Home' : 'Away'})
+              </span>
+            </div>
 
-          <button 
-            on:click={() => selectedDspMatch = match}
-            class="w-full py-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 hover:to-brand-300 text-navy-950 font-black text-xs transition shadow-md flex items-center justify-center space-x-1.5"
-          >
-            <span>📝 {hasDSP ? 'Update / Buka DSP Tim' : 'Input DSP Pertandingan Ini'}</span>
-          </button>
-        </div>
-      {/each}
-    </div>
+            <button 
+              on:click={() => selectedDspMatch = match}
+              class="w-full py-2 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 hover:to-brand-300 text-navy-950 font-black text-xs transition shadow-md flex items-center justify-center space-x-1.5"
+            >
+              <span>📝 {hasDSP ? 'Lihat / Ubah DSP Tim' : 'Input DSP Pertandingan Ini'} ({sideInfo.teamSide === 'teamA' ? 'Tuan Rumah' : 'Tim Tamu'})</span>
+            </button>
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 
 
@@ -450,10 +511,13 @@
   {/if}
 
   {#if selectedDspMatch}
+    {@const sideInfo = getMatchTeamSide(selectedDspMatch)}
     <MatchDspSubmissionModal 
       match={selectedDspMatch} 
-      teamSide="teamA" 
-      currentTeamName="Vamos Futsal Academy" 
+      teamSide={sideInfo.teamSide} 
+      currentTeamName={sideInfo.teamName}
+      currentTeamId={sideInfo.teamId}
+      academy={currentAcademy}
       onClose={() => selectedDspMatch = null} 
     />
   {/if}

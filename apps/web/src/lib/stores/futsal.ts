@@ -272,5 +272,15 @@ export function saveTeamDSP(matchId: string, teamSide: "teamA" | "teamB", dsp: T
       },
     };
   });
+  matchesStore.update(list => list.map(m => {
+    if (m.id === matchId) {
+      return {
+        ...m,
+        dspTeamA: teamSide === "teamA" ? dsp : m.dspTeamA,
+        dspTeamB: teamSide === "teamB" ? dsp : m.dspTeamB,
+      };
+    }
+    return m;
+  }));
 }
 

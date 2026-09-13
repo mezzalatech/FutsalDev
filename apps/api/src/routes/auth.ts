@@ -151,4 +151,28 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
       return { success: false, message: "Token kedaluwarsa atau tidak valid" };
     }
     return { success: true, user: payload };
+  })
+  .get("/club-accounts", async () => {
+    const clubUsers = await db.query.users.findMany({
+      where: eq(users.role, "ACADEMY_ADMIN"),
+    });
+    const allAcademies = await db.query.academies.findMany();
+    const acadMap = new Map(allAcademies.map(a => [a.id, a]));
+
+    const accounts = clubUsers.map(u => {
+      const acad = u.academyId ? acadMap.get(u.academyId) : undefined;
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        academyId: u.academyId,
+        academyName: acad?.name || u.name,
+        logoUrl: acad?.logoUrl,
+        city: acad?.city,
+        defaultPassword: "klub123",
+      };
+    });
+
+    return { success: true, data: accounts };
   });

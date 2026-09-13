@@ -93,6 +93,9 @@ export const matches = sqliteTable("matches", {
   awayScore: integer("away_score").default(0).notNull(),
   status: text("status", { enum: ["SCHEDULED", "LIVE", "FT", "POSTPONED"] }).default("SCHEDULED").notNull(),
   currentMinute: integer("current_minute").default(0),
+  dspTeamA: text("dsp_team_a").default("{}"),
+  dspTeamB: text("dsp_team_b").default("{}"),
+  reportDetails: text("report_details").default("{}"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

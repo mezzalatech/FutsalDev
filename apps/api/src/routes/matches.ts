@@ -136,6 +136,9 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
         groupName: m.groupName || "Grup A",
         status: m.status,
         currentMinute: m.currentMinute,
+        dspTeamA: (() => { try { return m.dspTeamA ? JSON.parse(m.dspTeamA) : null; } catch { return null; } })(),
+        dspTeamB: (() => { try { return m.dspTeamB ? JSON.parse(m.dspTeamB) : null; } catch { return null; } })(),
+        reportDetails: (() => { try { return m.reportDetails ? JSON.parse(m.reportDetails) : null; } catch { return null; } })(),
         events,
       };
     });
@@ -336,6 +339,87 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
         playerId: t.String(),
         eventType: t.Union([t.Literal("GOAL"), t.Literal("OWN_GOAL"), t.Literal("YELLOW_CARD"), t.Literal("RED_CARD")]),
         minute: t.Number(),
+      }),
+    }
+  )
+  .get("/:id/dsp", async ({ params, set }) => {
+    const match = await db.query.matches.findFirst({
+      where: eq(matches.id, params.id),
+    });
+    if (!match) {
+      set.status = 404;
+      return { success: false, message: "Pertandingan tidak ditemukan" };
+    }
+
+    let dspTeamA = null;
+    let dspTeamB = null;
+    let reportDetails = null;
+    try { if (match.dspTeamA) dspTeamA = JSON.parse(match.dspTeamA); } catch {}
+    try { if (match.dspTeamB) dspTeamB = JSON.parse(match.dspTeamB); } catch {}
+    try { if (match.reportDetails) reportDetails = JSON.parse(match.reportDetails); } catch {}
+
+    return {
+      success: true,
+      data: {
+        matchId: match.id,
+        teamA: dspTeamA,
+        teamB: dspTeamB,
+        reportDetails,
+      },
+    };
+  })
+  .post(
+    "/:id/dsp",
+    async ({ params, body, set }) => {
+      const match = await db.query.matches.findFirst({
+        where: eq(matches.id, params.id),
+      });
+      if (!match) {
+        set.status = 404;
+        return { success: false, message: "Pertandingan tidak ditemukan" };
+      }
+
+      const { teamSide, dsp, reportDetails } = body as any;
+
+      const updateData: any = {};
+      if (teamSide === "teamA" && dsp) {
+        updateData.dspTeamA = JSON.stringify(dsp);
+      } else if (teamSide === "teamB" && dsp) {
+        updateData.dspTeamB = JSON.stringify(dsp);
+      }
+
+      if (reportDetails) {
+        updateData.reportDetails = JSON.stringify(reportDetails);
+      }
+
+      if (Object.keys(updateData).length > 0) {
+        await db.update(matches).set(updateData).where(eq(matches.id, params.id));
+      }
+
+      // Broadcast update to real-time subscribers (officials / meja wasit)
+      broadcastMatchEvent({
+        type: "DSP_UPDATED",
+        matchId: params.id,
+        teamSide,
+        dsp,
+        timestamp: new Date().toISOString(),
+      });
+
+      return {
+        success: true,
+        message: `DSP ${teamSide === "teamA" ? "Tim Tuan Rumah" : "Tim Tamu"} berhasil disimpan`,
+        data: {
+          matchId: params.id,
+          teamSide,
+          dsp,
+        },
+      };
+    },
+    {
+      body: t.Object({
+        teamSide: t.Union([t.Literal("teamA"), t.Literal("teamB")]),
+        dsp: t.Any(),
+        reportDetails: t.Optional(t.Any()),
       }),
     }
   )

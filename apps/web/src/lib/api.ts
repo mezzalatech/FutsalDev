@@ -88,6 +88,42 @@ export async function deleteMatchApi(id: string): Promise<boolean> {
   }
 }
 
+export async function submitMatchDspApi(matchId: string, teamSide: "teamA" | "teamB", dsp: any, reportDetails?: any): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/matches/${matchId}/dsp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teamSide, dsp, reportDetails }),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("Offline mode / submitMatchDspApi failed:", err);
+    return false;
+  }
+}
+
+export async function fetchMatchDspApi(matchId: string): Promise<any | null> {
+  try {
+    const res = await fetch(`${API_BASE}/matches/${matchId}/dsp`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.success ? json.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchClubAccountsApi(): Promise<any[]> {
+  try {
+    const res = await fetch(`${API_BASE}/auth/club-accounts`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json.success && Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchStandings(): Promise<StandingRow[]> {
   try {
     const res = await fetch(`${API_BASE}/standings`);
