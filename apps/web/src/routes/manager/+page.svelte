@@ -16,7 +16,7 @@
 
   $: currentAcademy = ($authStore?.academyId ? $academiesStore.find(a => a.id === $authStore.academyId) : null)
     || ($authStore?.academyName ? $academiesStore.find(a => a.name.toLowerCase().includes($authStore.academyName!.toLowerCase())) : null)
-    || $academiesStore.find(a => a.name.includes("Vamos"))
+    || $academiesStore.find(a => a.name.includes("TPFA"))
     || $academiesStore[0];
   $: academyLogo = currentAcademy?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80";
 
@@ -184,8 +184,8 @@
             ✏️ Ganti Logo Klub
           </button>
         </div>
-        <h1 class="text-2xl font-bold text-white font-heading mt-1">Portal Manajer: {currentAcademy?.name || 'Vamos Futsal Academy'}</h1>
-        <p class="text-xs text-teal-200/60">Penanggung Jawab: {$authStore?.name || currentAcademy?.ownerName || 'Coach Aryanto'} • Wilayah {currentAcademy?.city || 'Mataram'}, {currentAcademy?.province || 'NTB'}</p>
+        <h1 class="text-2xl font-bold text-white font-heading mt-1">Portal Manajer: {currentAcademy?.name || 'TPFA'}</h1>
+        <p class="text-xs text-teal-200/60">Penanggung Jawab: {$authStore?.name || currentAcademy?.ownerName || 'Official Tim'} • Wilayah {currentAcademy?.city || 'Kabupaten Paser'}, {currentAcademy?.province || 'Kalimantan Timur'}</p>
       </div>
     </div>
 
