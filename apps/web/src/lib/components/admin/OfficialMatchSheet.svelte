@@ -106,10 +106,10 @@
       score2ndA: existing?.score2ndA ?? Math.ceil(hScore / 2),
       score1stB: existing?.score1stB ?? Math.floor(aScore / 2),
       score2ndB: existing?.score2ndB ?? Math.ceil(aScore / 2),
-      foulsA1: existing?.foulsA1 || [true, true, false, false, false],
-      foulsA2: existing?.foulsA2 || [true, false, false, false, false],
-      foulsB1: existing?.foulsB1 || [true, true, true, false, false],
-      foulsB2: existing?.foulsB2 || [true, true, false, false, false],
+      foulsA1: (existing?.foulsA1 && existing.foulsA1.length >= 10) ? existing.foulsA1 : [true, true, false, false, false, false, false, false, false, false],
+      foulsA2: (existing?.foulsA2 && existing.foulsA2.length >= 10) ? existing.foulsA2 : [true, false, false, false, false, false, false, false, false, false],
+      foulsB1: (existing?.foulsB1 && existing.foulsB1.length >= 10) ? existing.foulsB1 : [true, true, true, false, false, false, false, false, false, false],
+      foulsB2: (existing?.foulsB2 && existing.foulsB2.length >= 10) ? existing.foulsB2 : [true, true, false, false, false, false, false, false, false, false],
       teamA: {
         teamId: targetMatch?.homeTeam?.id || "team-1",
         teamName: hName,
@@ -216,10 +216,23 @@
   function toggleFoul(half: "A1" | "A2" | "B1" | "B2", index: number) {
     if (!isEditing) return;
     if (!report) return;
-    if (half === "A1" && report.foulsA1) report.foulsA1[index] = !report.foulsA1[index];
-    else if (half === "A2" && report.foulsA2) report.foulsA2[index] = !report.foulsA2[index];
-    else if (half === "B1" && report.foulsB1) report.foulsB1[index] = !report.foulsB1[index];
-    else if (half === "B2" && report.foulsB2) report.foulsB2[index] = !report.foulsB2[index];
+    if (half === "A1") {
+      if (!report.foulsA1) report.foulsA1 = Array(10).fill(false);
+      while (report.foulsA1.length <= index) report.foulsA1.push(false);
+      report.foulsA1[index] = !report.foulsA1[index];
+    } else if (half === "A2") {
+      if (!report.foulsA2) report.foulsA2 = Array(10).fill(false);
+      while (report.foulsA2.length <= index) report.foulsA2.push(false);
+      report.foulsA2[index] = !report.foulsA2[index];
+    } else if (half === "B1") {
+      if (!report.foulsB1) report.foulsB1 = Array(10).fill(false);
+      while (report.foulsB1.length <= index) report.foulsB1.push(false);
+      report.foulsB1[index] = !report.foulsB1[index];
+    } else if (half === "B2") {
+      if (!report.foulsB2) report.foulsB2 = Array(10).fill(false);
+      while (report.foulsB2.length <= index) report.foulsB2.push(false);
+      report.foulsB2[index] = !report.foulsB2[index];
+    }
     handleAutoSave();
   }
 
@@ -557,43 +570,75 @@
 
           <div class="space-y-2 text-xs">
             <!-- Babak 1 -->
-            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-brand-500/15">
-              <span class="font-mono text-teal-300/70 w-16">Babak 1:</span>
-              <div class="flex items-center space-x-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-xl bg-navy-900/70 border border-brand-500/15">
+              <span class="font-mono text-teal-300/70 w-14 text-[11px]">Babak 1:</span>
+              <div class="flex items-center space-x-1">
                 {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("A1", idx)}
-                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsA1[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-brand-500/20 hover:border-brand-400'}"
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center {report.foulsA1[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-1 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-brand-500/20 hover:border-brand-400'}"
                     title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
+                <span class="text-rose-400/40 text-[9px] font-mono px-0.5">|</span>
+                {#each [5, 6, 7, 8, 9] as idx}
+                  <button 
+                    type="button"
+                    on:click={() => toggleFoul("A1", idx)}
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center relative {report.foulsA1[idx] ? 'bg-rose-600 text-white shadow-md shadow-rose-600/50 ring-1 ring-rose-400' : 'bg-navy-950 text-rose-300/40 border border-rose-500/20 hover:border-rose-400'}"
+                    title="Foul {idx + 1} (Second Penalty 10m)"
+                  >
+                    {idx + 1}
+                  </button>
+                {/each}
               </div>
-              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-brand-500/20">
-                {totalFoulsA1} Foul
-              </span>
+              <div class="flex items-center space-x-1">
+                {#if totalFoulsA1 >= 6}
+                  <span class="text-[9px] font-black text-rose-400 bg-rose-500/20 px-1 py-0.5 rounded border border-rose-500/30">10M PK</span>
+                {/if}
+                <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-brand-500/20">
+                  {totalFoulsA1} Foul
+                </span>
+              </div>
             </div>
 
             <!-- Babak 2 -->
-            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-brand-500/15">
-              <span class="font-mono text-teal-300/70 w-16">Babak 2:</span>
-              <div class="flex items-center space-x-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-xl bg-navy-900/70 border border-brand-500/15">
+              <span class="font-mono text-teal-300/70 w-14 text-[11px]">Babak 2:</span>
+              <div class="flex items-center space-x-1">
                 {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("A2", idx)}
-                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsA2[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-brand-500/20 hover:border-brand-400'}"
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center {report.foulsA2[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-1 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-brand-500/20 hover:border-brand-400'}"
                     title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
+                <span class="text-rose-400/40 text-[9px] font-mono px-0.5">|</span>
+                {#each [5, 6, 7, 8, 9] as idx}
+                  <button 
+                    type="button"
+                    on:click={() => toggleFoul("A2", idx)}
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center relative {report.foulsA2[idx] ? 'bg-rose-600 text-white shadow-md shadow-rose-600/50 ring-1 ring-rose-400' : 'bg-navy-950 text-rose-300/40 border border-rose-500/20 hover:border-rose-400'}"
+                    title="Foul {idx + 1} (Second Penalty 10m)"
+                  >
+                    {idx + 1}
+                  </button>
+                {/each}
               </div>
-              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-brand-500/20">
-                {totalFoulsA2} Foul
-              </span>
+              <div class="flex items-center space-x-1">
+                {#if totalFoulsA2 >= 6}
+                  <span class="text-[9px] font-black text-rose-400 bg-rose-500/20 px-1 py-0.5 rounded border border-rose-500/30">10M PK</span>
+                {/if}
+                <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-brand-500/20">
+                  {totalFoulsA2} Foul
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -605,48 +650,80 @@
               <span>⚠️</span>
               <span>Akumulasi Foul: {awayTeamName}</span>
             </span>
-            <span class="text-[11px] text-teal-300/60 font-mono">Max 5 per Babak (6th = 10m Penalty)</span>
+            <span class="text-[11px] text-teal-300/60 font-mono">1-5 Normal | 6-10 Second Penalty (10m)</span>
           </div>
 
           <div class="space-y-2 text-xs">
             <!-- Babak 1 -->
-            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-teal-500/15">
-              <span class="font-mono text-teal-300/70 w-16">Babak 1:</span>
-              <div class="flex items-center space-x-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-xl bg-navy-900/70 border border-teal-500/15">
+              <span class="font-mono text-teal-300/70 w-14 text-[11px]">Babak 1:</span>
+              <div class="flex items-center space-x-1">
                 {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("B1", idx)}
-                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsB1[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-teal-500/20 hover:border-teal-400'}"
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center {report.foulsB1[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-1 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-teal-500/20 hover:border-teal-400'}"
                     title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
+                <span class="text-rose-400/40 text-[9px] font-mono px-0.5">|</span>
+                {#each [5, 6, 7, 8, 9] as idx}
+                  <button 
+                    type="button"
+                    on:click={() => toggleFoul("B1", idx)}
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center relative {report.foulsB1[idx] ? 'bg-rose-600 text-white shadow-md shadow-rose-600/50 ring-1 ring-rose-400' : 'bg-navy-950 text-rose-300/40 border border-rose-500/20 hover:border-rose-400'}"
+                    title="Foul {idx + 1} (Second Penalty 10m)"
+                  >
+                    {idx + 1}
+                  </button>
+                {/each}
               </div>
-              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-teal-500/20">
-                {totalFoulsB1} Foul
-              </span>
+              <div class="flex items-center space-x-1">
+                {#if totalFoulsB1 >= 6}
+                  <span class="text-[9px] font-black text-rose-400 bg-rose-500/20 px-1 py-0.5 rounded border border-rose-500/30">10M PK</span>
+                {/if}
+                <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-teal-500/20">
+                  {totalFoulsB1} Foul
+                </span>
+              </div>
             </div>
 
             <!-- Babak 2 -->
-            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-teal-500/15">
-              <span class="font-mono text-teal-300/70 w-16">Babak 2:</span>
-              <div class="flex items-center space-x-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-xl bg-navy-900/70 border border-teal-500/15">
+              <span class="font-mono text-teal-300/70 w-14 text-[11px]">Babak 2:</span>
+              <div class="flex items-center space-x-1">
                 {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("B2", idx)}
-                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsB2[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-teal-500/20 hover:border-teal-400'}"
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center {report.foulsB2[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-1 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-teal-500/20 hover:border-teal-400'}"
                     title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
+                <span class="text-rose-400/40 text-[9px] font-mono px-0.5">|</span>
+                {#each [5, 6, 7, 8, 9] as idx}
+                  <button 
+                    type="button"
+                    on:click={() => toggleFoul("B2", idx)}
+                    class="w-6 h-6 rounded-md font-mono font-bold text-[10px] transition flex items-center justify-center relative {report.foulsB2[idx] ? 'bg-rose-600 text-white shadow-md shadow-rose-600/50 ring-1 ring-rose-400' : 'bg-navy-950 text-rose-300/40 border border-rose-500/20 hover:border-rose-400'}"
+                    title="Foul {idx + 1} (Second Penalty 10m)"
+                  >
+                    {idx + 1}
+                  </button>
+                {/each}
               </div>
-              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-teal-500/20">
-                {totalFoulsB2} Foul
-              </span>
+              <div class="flex items-center space-x-1">
+                {#if totalFoulsB2 >= 6}
+                  <span class="text-[9px] font-black text-rose-400 bg-rose-500/20 px-1 py-0.5 rounded border border-rose-500/30">10M PK</span>
+                {/if}
+                <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-teal-500/20">
+                  {totalFoulsB2} Foul
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import type { Match, DSPPlayer } from "../../types";
-  import { adjustLiveScore, addMatchGoalEvent, setMatchStatus, matchReportsStore, competitionsStore, saveOfficialMatchReport, academiesStore } from "../../stores/futsal";
+  import { adjustLiveScore, addMatchGoalEvent, addMatchCardEvent, setMatchStatus, matchReportsStore, competitionsStore, saveOfficialMatchReport, academiesStore, playersStore } from "../../stores/futsal";
   import MatchReportModal from "./MatchReportModal.svelte";
   import MatchDspSubmissionModal from "../manager/MatchDspSubmissionModal.svelte";
 
@@ -28,7 +28,7 @@
   // Selected player for fast action modal / popover
   let activePlayerAction: { player: DSPPlayer; teamSide: "teamA" | "teamB"; teamName: string; teamId: string } | null = null;
 
-  // Accumulated Fouls (Standard Futsal Rules: max 5 fouls per half, 6th = 10m Penalty)
+  // Accumulated Fouls (Standard Futsal Rules: max 5 fouls per half, 6th+ = 10m Second Penalty)
   let homeFouls = 3;
   let awayFouls = 4;
 
@@ -44,10 +44,68 @@
   let timeoutInterval: any = null;
   let activeTimeoutTeam = "";
 
-  // Get current DSP roster from matchReportsStore
+  // Get current DSP roster from matchReportsStore or fallback to club players
   $: currentReport = selectedMatch ? $matchReportsStore[selectedMatch.id] : null;
-  $: homePlayers = currentReport?.teamA?.players || [];
-  $: awayPlayers = currentReport?.teamB?.players || [];
+  
+  $: homePlayers = (() => {
+    if (currentReport?.teamA?.players && currentReport.teamA.players.length > 0) {
+      return currentReport.teamA.players;
+    }
+    if (selectedMatch) {
+      const hId = selectedMatch.homeTeam?.id;
+      const hName = selectedMatch.homeTeam?.name || "";
+      const clubRoster = $playersStore.filter(p => 
+        (hId && p.teamId === hId) || 
+        (p.teamName && p.teamName.toLowerCase().includes(hName.toLowerCase()))
+      );
+      if (clubRoster.length > 0) {
+        return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+          playerId: p.id,
+          jerseyNumber: p.jerseyNumber || (idx + 1),
+          fullName: p.fullName,
+          position: p.position,
+          status: idx < 5 ? "P" : "S",
+          isCaptain: idx === 0,
+          isGk: p.position === "GK",
+          yellowCard1Minute: "",
+          yellowCard2Minute: "",
+          redCardMinute: "",
+          goals: ["", "", "", "", "", "", "", "", "", ""],
+        }));
+      }
+    }
+    return [];
+  })();
+
+  $: awayPlayers = (() => {
+    if (currentReport?.teamB?.players && currentReport.teamB.players.length > 0) {
+      return currentReport.teamB.players;
+    }
+    if (selectedMatch) {
+      const aId = selectedMatch.awayTeam?.id;
+      const aName = selectedMatch.awayTeam?.name || "";
+      const clubRoster = $playersStore.filter(p => 
+        (aId && p.teamId === aId) || 
+        (p.teamName && p.teamName.toLowerCase().includes(aName.toLowerCase()))
+      );
+      if (clubRoster.length > 0) {
+        return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+          playerId: p.id,
+          jerseyNumber: p.jerseyNumber || (idx + 1),
+          fullName: p.fullName,
+          position: p.position,
+          status: idx < 5 ? "P" : "S",
+          isCaptain: idx === 0,
+          isGk: p.position === "GK",
+          yellowCard1Minute: "",
+          yellowCard2Minute: "",
+          redCardMinute: "",
+          goals: ["", "", "", "", "", "", "", "", "", ""],
+        }));
+      }
+    }
+    return [];
+  })();
 
   function formatTime(seconds: number) {
     const mins = Math.floor(seconds / 60);
@@ -181,6 +239,55 @@
     });
     matches = [...matches];
     activePlayerAction = null;
+  }
+
+  let showQuickEventModal: "GOAL" | "YELLOW_CARD" | "RED_CARD" | "FOUL" | null = null;
+  let quickEventTeamSide: "home" | "away" = "home";
+  let quickEventPlayerName = "";
+  let quickEventPlayerNumber = "";
+  let quickEventMinute = 1;
+
+  $: activeQuickPlayers = quickEventTeamSide === "home" ? homePlayers : awayPlayers;
+
+  function openQuickEventModal(type: "GOAL" | "YELLOW_CARD" | "RED_CARD" | "FOUL", teamSide: "home" | "away" = "home") {
+    showQuickEventModal = type;
+    quickEventTeamSide = teamSide;
+    const elapsed = Math.min(40, Math.max(1, Math.floor((1200 - timerSeconds) / 60) + (matchPeriod === "BABAK_2" ? 20 : 0) + 1));
+    quickEventMinute = elapsed;
+    const targetPlayers = teamSide === "home" ? homePlayers : awayPlayers;
+    if (targetPlayers.length > 0) {
+      quickEventPlayerName = targetPlayers[0].fullName;
+      quickEventPlayerNumber = String(targetPlayers[0].jerseyNumber);
+    } else {
+      quickEventPlayerName = "";
+      quickEventPlayerNumber = "";
+    }
+  }
+
+  function handleSelectQuickPlayer(p: DSPPlayer) {
+    quickEventPlayerName = p.fullName;
+    quickEventPlayerNumber = String(p.jerseyNumber);
+  }
+
+  function submitQuickEvent() {
+    if (!selectedMatch || !showQuickEventModal) return;
+    const isHome = quickEventTeamSide === "home";
+    const teamId = isHome ? selectedMatch.homeTeam.id : selectedMatch.awayTeam.id;
+    const teamName = isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name;
+
+    if (showQuickEventModal === "FOUL") {
+      adjustFouls(quickEventTeamSide, 1);
+      showQuickEventModal = null;
+      return;
+    }
+
+    if (showQuickEventModal === "GOAL") {
+      addMatchGoalEvent(selectedMatch.id, teamId, quickEventPlayerName || ("Pemain " + teamName), quickEventMinute);
+    } else if (showQuickEventModal === "YELLOW_CARD" || showQuickEventModal === "RED_CARD") {
+      addMatchCardEvent(selectedMatch.id, teamId, quickEventPlayerName || ("Pemain " + teamName), showQuickEventModal, quickEventMinute);
+    }
+
+    showQuickEventModal = null;
   }
 
   onDestroy(() => {
@@ -387,42 +494,88 @@
           </div>
         </div>
 
-        <!-- Futsal Accumulated Fouls Counter (5 Fouls Rule & 10m Penalty Indicator) -->
-        <div class="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-navy-950/80 border border-brand-500/20">
+        <!-- Futsal Accumulated Fouls Counter (1-5 Normal & 6-10+ Second Penalty 10m) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-navy-950/90 border border-brand-500/25">
           <!-- Home Fouls -->
-          <div class="text-center space-y-2">
-            <div class="text-xs font-bold text-teal-200">Pelanggaran: {selectedMatch.homeTeam.name}</div>
-            <div class="flex items-center justify-center space-x-3">
-              <button on:click={() => adjustFouls("home", -1)} class="w-8 h-8 rounded-lg bg-navy-900 text-brand-300 font-bold border border-brand-500/20">-</button>
-              <div class="flex space-x-1">
-                {#each Array(5) as _, i}
-                  <span class="w-4 h-6 rounded-md border {i < homeFouls ? 'bg-amber-400 border-amber-300' : 'bg-navy-900 border-slate-700'}"></span>
-                {/each}
-              </div>
-              <button on:click={() => adjustFouls("home", 1)} class="w-8 h-8 rounded-lg bg-amber-500 text-navy-950 font-black">+</button>
+          <div class="text-center space-y-2 p-3 rounded-xl bg-navy-900/50 border border-brand-500/15">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-white truncate max-w-[160px]">{selectedMatch.homeTeam.name}</span>
+              <span class="text-[10px] text-teal-300/60 font-mono">Foul Akumulasi</span>
             </div>
-            {#if homeFouls >= 5}
-              <div class="text-[10px] font-black text-rose-400 animate-pulse">
-                ⚠️ FOUL {homeFouls} • SECOND PENALTY 10M
+            
+            <div class="flex items-center justify-center space-x-3">
+              <button type="button" on:click={() => adjustFouls("home", -1)} class="w-9 h-9 rounded-xl bg-navy-950 hover:bg-navy-800 text-brand-300 font-bold border border-brand-500/30 text-base transition">-</button>
+              <div class="text-center">
+                <span class="font-mono text-3xl font-black {homeFouls >= 6 ? 'text-rose-400' : 'text-amber-400'}">{homeFouls}</span>
+                <span class="text-[10px] text-teal-300/60 block font-mono">Pelanggaran</span>
+              </div>
+              <button type="button" on:click={() => adjustFouls("home", 1)} class="w-9 h-9 rounded-xl {homeFouls >= 5 ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-amber-400 hover:bg-amber-300 text-navy-950'} font-black text-base shadow-md transition">+</button>
+            </div>
+
+            <!-- 10 LED Indicator Dots (1-5 Normal, 6-10 Second Penalty) -->
+            <div class="flex items-center justify-center space-x-1 pt-1">
+              {#each [0, 1, 2, 3, 4] as i}
+                <span class="w-3.5 h-5 rounded-md border text-[8px] font-mono flex items-center justify-center {i < homeFouls ? 'bg-amber-400 text-navy-950 font-bold border-amber-300 shadow-sm' : 'bg-navy-950 text-slate-600 border-slate-800'}">
+                  {i + 1}
+                </span>
+              {/each}
+              <span class="text-rose-400/50 text-[10px] font-mono font-bold px-0.5">|</span>
+              {#each [5, 6, 7, 8, 9] as i}
+                <span class="w-3.5 h-5 rounded-md border text-[8px] font-mono flex items-center justify-center relative {i < homeFouls ? 'bg-rose-600 text-white font-bold border-rose-400 shadow-sm shadow-rose-600/50' : 'bg-navy-950 text-rose-900 border-rose-950'}">
+                  {i + 1}
+                </span>
+              {/each}
+            </div>
+
+            {#if homeFouls >= 6}
+              <div class="text-[10px] font-black text-rose-300 bg-rose-950/80 p-1.5 rounded-lg border border-rose-500/50 animate-pulse">
+                🚨 FOUL KE-{homeFouls}: SECOND PENALTY 10M (Bebas tendang langsung tanpa pagar!)
+              </div>
+            {:else if homeFouls === 5}
+              <div class="text-[10px] font-bold text-amber-300 bg-amber-950/50 p-1 rounded-lg border border-amber-500/30">
+                ⚠️ Batas 5 Foul tercapai! Foul berikutnya akan berbuah Second Penalty.
               </div>
             {/if}
           </div>
 
           <!-- Away Fouls -->
-          <div class="text-center space-y-2 border-l border-brand-500/15">
-            <div class="text-xs font-bold text-teal-200">Pelanggaran: {selectedMatch.awayTeam.name}</div>
-            <div class="flex items-center justify-center space-x-3">
-              <button on:click={() => adjustFouls("away", -1)} class="w-8 h-8 rounded-lg bg-navy-900 text-brand-300 font-bold border border-brand-500/20">-</button>
-              <div class="flex space-x-1">
-                {#each Array(5) as _, i}
-                  <span class="w-4 h-6 rounded-md border {i < awayFouls ? 'bg-amber-400 border-amber-300' : 'bg-navy-900 border-slate-700'}"></span>
-                {/each}
-              </div>
-              <button on:click={() => adjustFouls("away", 1)} class="w-8 h-8 rounded-lg bg-amber-500 text-navy-950 font-black">+</button>
+          <div class="text-center space-y-2 p-3 rounded-xl bg-navy-900/50 border border-teal-500/15">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-white truncate max-w-[160px]">{selectedMatch.awayTeam.name}</span>
+              <span class="text-[10px] text-teal-300/60 font-mono">Foul Akumulasi</span>
             </div>
-            {#if awayFouls >= 5}
-              <div class="text-[10px] font-black text-rose-400 animate-pulse">
-                ⚠️ FOUL {awayFouls} • SECOND PENALTY 10M
+            
+            <div class="flex items-center justify-center space-x-3">
+              <button type="button" on:click={() => adjustFouls("away", -1)} class="w-9 h-9 rounded-xl bg-navy-950 hover:bg-navy-800 text-brand-300 font-bold border border-brand-500/30 text-base transition">-</button>
+              <div class="text-center">
+                <span class="font-mono text-3xl font-black {awayFouls >= 6 ? 'text-rose-400' : 'text-amber-400'}">{awayFouls}</span>
+                <span class="text-[10px] text-teal-300/60 block font-mono">Pelanggaran</span>
+              </div>
+              <button type="button" on:click={() => adjustFouls("away", 1)} class="w-9 h-9 rounded-xl {awayFouls >= 5 ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-amber-400 hover:bg-amber-300 text-navy-950'} font-black text-base shadow-md transition">+</button>
+            </div>
+
+            <!-- 10 LED Indicator Dots (1-5 Normal, 6-10 Second Penalty) -->
+            <div class="flex items-center justify-center space-x-1 pt-1">
+              {#each [0, 1, 2, 3, 4] as i}
+                <span class="w-3.5 h-5 rounded-md border text-[8px] font-mono flex items-center justify-center {i < awayFouls ? 'bg-amber-400 text-navy-950 font-bold border-amber-300 shadow-sm' : 'bg-navy-950 text-slate-600 border-slate-800'}">
+                  {i + 1}
+                </span>
+              {/each}
+              <span class="text-rose-400/50 text-[10px] font-mono font-bold px-0.5">|</span>
+              {#each [5, 6, 7, 8, 9] as i}
+                <span class="w-3.5 h-5 rounded-md border text-[8px] font-mono flex items-center justify-center relative {i < awayFouls ? 'bg-rose-600 text-white font-bold border-rose-400 shadow-sm shadow-rose-600/50' : 'bg-navy-950 text-rose-900 border-rose-950'}">
+                  {i + 1}
+                </span>
+              {/each}
+            </div>
+
+            {#if awayFouls >= 6}
+              <div class="text-[10px] font-black text-rose-300 bg-rose-950/80 p-1.5 rounded-lg border border-rose-500/50 animate-pulse">
+                🚨 FOUL KE-{awayFouls}: SECOND PENALTY 10M (Bebas tendang langsung tanpa pagar!)
+              </div>
+            {:else if awayFouls === 5}
+              <div class="text-[10px] font-bold text-amber-300 bg-amber-950/50 p-1 rounded-lg border border-amber-500/30">
+                ⚠️ Batas 5 Foul tercapai! Foul berikutnya akan berbuah Second Penalty.
               </div>
             {/if}
           </div>
@@ -457,6 +610,67 @@
               <span class="text-3xl font-black text-white font-mono">{selectedMatch.awayScore}</span>
               <button on:click={() => updateScore(0, 1)} class="w-9 h-9 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 hover:to-brand-300 text-navy-950 font-black text-base transition shadow-md">+</button>
             </div>
+          </div>
+        </div>
+
+        <!-- ================= PROMINENT QUICK EVENT ACTION BAR ================= -->
+        <div class="p-4 rounded-2xl bg-navy-950/90 border-2 border-brand-500/30 space-y-3 shadow-2xl">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-2 border-b border-brand-500/20">
+            <div class="flex items-center space-x-2">
+              <span class="text-base">⚡</span>
+              <h3 class="text-xs font-black text-white uppercase tracking-wider font-heading">
+                Aksi Cepat Operator Pertandingan (Live Event)
+              </h3>
+            </div>
+            <span class="text-[11px] text-teal-300/80 font-mono">
+              Timer: {formatTime(timerSeconds)} (Menit ke-{Math.min(40, Math.max(1, Math.floor((1200 - timerSeconds) / 60) + (matchPeriod === 'BABAK_2' ? 20 : 0) + 1))}')
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <!-- Tombol Catat Gol -->
+            <button 
+              type="button"
+              on:click={() => openQuickEventModal("GOAL")}
+              class="py-3 px-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-navy-950 font-black text-xs shadow-lg shadow-emerald-500/20 transition flex flex-col items-center justify-center space-y-1 hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <span class="text-xl">⚽</span>
+              <span class="font-bold">+ Catat Gol</span>
+              <span class="text-[9px] font-normal opacity-80">(Pilih Pencetak Gol)</span>
+            </button>
+
+            <!-- Tombol Kartu Kuning -->
+            <button 
+              type="button"
+              on:click={() => openQuickEventModal("YELLOW_CARD")}
+              class="py-3 px-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-navy-950 font-black text-xs shadow-lg shadow-amber-400/20 transition flex flex-col items-center justify-center space-y-1 hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <span class="text-xl">🟨</span>
+              <span class="font-bold">+ Kartu Kuning</span>
+              <span class="text-[9px] font-normal opacity-80">(Peringatan Atlet)</span>
+            </button>
+
+            <!-- Tombol Kartu Merah -->
+            <button 
+              type="button"
+              on:click={() => openQuickEventModal("RED_CARD")}
+              class="py-3 px-3 rounded-2xl bg-gradient-to-r from-rose-600 to-red-500 hover:from-rose-500 hover:to-red-400 text-white font-black text-xs shadow-lg shadow-rose-600/20 transition flex flex-col items-center justify-center space-y-1 hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <span class="text-xl">🟥</span>
+              <span class="font-bold">+ Kartu Merah</span>
+              <span class="text-[9px] font-normal opacity-80">(Pengeluaran Atlet)</span>
+            </button>
+
+            <!-- Tombol Pelanggaran / Foul -->
+            <button 
+              type="button"
+              on:click={() => openQuickEventModal("FOUL")}
+              class="py-3 px-3 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 text-white font-black text-xs shadow-lg shadow-orange-500/20 transition flex flex-col items-center justify-center space-y-1 hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <span class="text-xl">⚠️</span>
+              <span class="font-bold">+ Tambah Foul</span>
+              <span class="text-[9px] font-normal opacity-80">(Akumulasi Tim)</span>
+            </button>
           </div>
         </div>
 
@@ -642,6 +856,129 @@
             <span>🟥 Berikan Kartu Merah (Keluar)</span>
           </button>
         </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Universal Quick Event Modal (Gol / Kartu Kuning / Kartu Merah / Foul) -->
+  {#if showQuickEventModal && selectedMatch}
+    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel max-w-md w-full rounded-3xl p-6 border-2 border-brand-500/40 shadow-2xl space-y-4 text-left animate-in fade-in zoom-in-95 duration-150">
+        
+        <!-- Modal Header -->
+        <div class="flex justify-between items-center pb-3 border-b border-brand-500/20">
+          <div class="flex items-center space-x-2">
+            <span class="text-2xl">
+              {showQuickEventModal === 'GOAL' ? '⚽' : showQuickEventModal === 'YELLOW_CARD' ? '🟨' : showQuickEventModal === 'RED_CARD' ? '🟥' : '⚠️'}
+            </span>
+            <div>
+              <h3 class="text-base font-black text-white font-heading">
+                {showQuickEventModal === 'GOAL' ? 'Catat Gol Pertandingan' : showQuickEventModal === 'YELLOW_CARD' ? 'Beri Kartu Kuning' : showQuickEventModal === 'RED_CARD' ? 'Beri Kartu Merah' : 'Tambah Pelanggaran (Foul)'}
+              </h3>
+              <p class="text-[11px] text-teal-300/60 font-mono">Pertandingan: {selectedMatch.homeTeam.name} vs {selectedMatch.awayTeam.name}</p>
+            </div>
+          </div>
+          <button type="button" on:click={() => showQuickEventModal = null} class="w-7 h-7 rounded-xl bg-navy-900 hover:bg-navy-800 text-teal-300/60 hover:text-white font-bold text-sm flex items-center justify-center">✕</button>
+        </div>
+
+        <!-- 1. PILIH TIM -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-bold text-teal-300/90 block">1. Pilih Tim Pelaku:</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button 
+              type="button" 
+              on:click={() => { quickEventTeamSide = 'home'; if (showQuickEventModal) openQuickEventModal(showQuickEventModal, 'home'); }}
+              class="p-2.5 rounded-xl border flex items-center space-x-2 transition text-left {quickEventTeamSide === 'home' ? 'bg-brand-500/20 border-brand-400 text-white shadow-md' : 'bg-navy-900/60 border-brand-500/15 text-slate-400 hover:text-white'}"
+            >
+              <img src={selectedMatch.homeTeam.logoUrl} alt="" class="w-6 h-6 rounded-full object-cover" />
+              <div class="truncate">
+                <span class="font-bold text-xs block truncate">{selectedMatch.homeTeam.name}</span>
+                <span class="text-[9px] text-brand-300 font-mono">Tuan Rumah</span>
+              </div>
+            </button>
+
+            <button 
+              type="button" 
+              on:click={() => { quickEventTeamSide = 'away'; if (showQuickEventModal) openQuickEventModal(showQuickEventModal, 'away'); }}
+              class="p-2.5 rounded-xl border flex items-center space-x-2 transition text-left {quickEventTeamSide === 'away' ? 'bg-teal-500/20 border-teal-400 text-white shadow-md' : 'bg-navy-900/60 border-teal-500/15 text-slate-400 hover:text-white'}"
+            >
+              <img src={selectedMatch.awayTeam.logoUrl} alt="" class="w-6 h-6 rounded-full object-cover" />
+              <div class="truncate">
+                <span class="font-bold text-xs block truncate">{selectedMatch.awayTeam.name}</span>
+                <span class="text-[9px] text-teal-300 font-mono">Tim Tamu</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {#if showQuickEventModal !== 'FOUL'}
+          <!-- 2. PILIH PEMAIN -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <label class="text-xs font-bold text-teal-300/90">2. Pilih Atlet / Pemain:</label>
+              <span class="text-[10px] text-teal-300/60">Terpilih: <strong>#{quickEventPlayerNumber} {quickEventPlayerName}</strong></span>
+            </div>
+
+            {#if activeQuickPlayers.length > 0}
+              <div class="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto custom-scrollbar p-1 rounded-xl bg-navy-900/50 border border-brand-500/15">
+                {#each activeQuickPlayers as p}
+                  <button 
+                    type="button" 
+                    on:click={() => handleSelectQuickPlayer(p)}
+                    class="p-1.5 rounded-lg text-left transition flex items-center justify-between {quickEventPlayerName === p.fullName ? 'bg-brand-500 text-navy-950 font-bold shadow' : 'bg-navy-950/80 text-white hover:bg-brand-500/10'}"
+                  >
+                    <span class="truncate text-[11px]">#{p.jerseyNumber} {p.fullName}</span>
+                    <span class="text-[9px] font-mono px-1 rounded {quickEventPlayerName === p.fullName ? 'bg-navy-950 text-white' : 'text-teal-300/50'}">{p.position || 'P'}</span>
+                  </button>
+                {/each}
+              </div>
+            {:else}
+              <input 
+                type="text" 
+                placeholder="Ketik nama pemain..."
+                bind:value={quickEventPlayerName}
+                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-brand-400"
+              />
+            {/if}
+          </div>
+        {/if}
+
+        <!-- 3. MENIT KEJADIAN -->
+        <div class="space-y-1">
+          <label class="text-xs font-bold text-teal-300/90 block">
+            {showQuickEventModal === 'FOUL' ? '2. Menit Pelanggaran:' : '3. Menit Kejadian:'}
+          </label>
+          <div class="flex items-center space-x-2">
+            <input 
+              type="number" 
+              min="1" 
+              max="50" 
+              bind:value={quickEventMinute}
+              class="w-24 bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none focus:border-brand-400"
+            />
+            <span class="text-xs font-mono text-teal-300/60">Menit ke- (1 - 40)</span>
+          </div>
+        </div>
+
+        <!-- Tombol Eksekusi -->
+        <div class="pt-2 flex space-x-2">
+          <button 
+            type="button" 
+            on:click={() => showQuickEventModal = null}
+            class="flex-1 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-teal-300 font-bold text-xs border border-brand-500/20 transition"
+          >
+            Batal
+          </button>
+          
+          <button 
+            type="button" 
+            on:click={submitQuickEvent}
+            class="flex-2 py-2.5 rounded-xl bg-gradient-to-r from-brand-500 to-teal-400 hover:from-brand-400 hover:to-teal-300 text-navy-950 font-black text-xs shadow-lg shadow-brand-500/20 transition"
+          >
+            ✓ Simpan & Catat Event
+          </button>
+        </div>
+
       </div>
     </div>
   {/if}
