@@ -246,14 +246,38 @@
   let quickEventPlayerName = "";
   let quickEventPlayerNumber = "";
   let quickEventMinute = 1;
+  let quickEventSearch = "";
+  let quickEventPositionFilter: "ALL" | "STARTER" | "SUB" | "GK" = "ALL";
+  let quickEventGoalType: "OPEN_PLAY" | "PENALTY_6M" | "SECOND_PENALTY_10M" | "OWN_GOAL" = "OPEN_PLAY";
+  let quickEventCardReason: string = "Pelanggaran Taktikal / Menjegal Keras";
+  let quickEventAssistPlayerName = "";
 
   $: activeQuickPlayers = quickEventTeamSide === "home" ? homePlayers : awayPlayers;
+
+  $: filteredQuickPlayers = activeQuickPlayers.filter(p => {
+    const query = quickEventSearch.trim().toLowerCase();
+    const matchesSearch = !query || 
+      p.fullName.toLowerCase().includes(query) || 
+      String(p.jerseyNumber).includes(query);
+    const matchesPos = 
+      quickEventPositionFilter === "ALL" ||
+      (quickEventPositionFilter === "STARTER" && p.status === "P") ||
+      (quickEventPositionFilter === "SUB" && p.status === "S") ||
+      (quickEventPositionFilter === "GK" && (p.isGk || p.position === "GK"));
+    return matchesSearch && matchesPos;
+  });
 
   function openQuickEventModal(type: "GOAL" | "YELLOW_CARD" | "RED_CARD" | "FOUL", teamSide: "home" | "away" = "home") {
     showQuickEventModal = type;
     quickEventTeamSide = teamSide;
     const elapsed = Math.min(40, Math.max(1, Math.floor((1200 - timerSeconds) / 60) + (matchPeriod === "BABAK_2" ? 20 : 0) + 1));
     quickEventMinute = elapsed;
+    quickEventSearch = "";
+    quickEventPositionFilter = "ALL";
+    quickEventGoalType = "OPEN_PLAY";
+    quickEventAssistPlayerName = "";
+    quickEventCardReason = "Pelanggaran Taktikal / Menjegal Keras";
+
     const targetPlayers = teamSide === "home" ? homePlayers : awayPlayers;
     if (targetPlayers.length > 0) {
       quickEventPlayerName = targetPlayers[0].fullName;
@@ -269,6 +293,10 @@
     quickEventPlayerNumber = String(p.jerseyNumber);
   }
 
+  function adjustQuickMinute(delta: number) {
+    quickEventMinute = Math.min(50, Math.max(1, quickEventMinute + delta));
+  }
+
   function submitQuickEvent() {
     if (!selectedMatch || !showQuickEventModal) return;
     const isHome = quickEventTeamSide === "home";
@@ -281,10 +309,14 @@
       return;
     }
 
+    let finalPlayerName = quickEventPlayerName || ("Pemain " + teamName);
     if (showQuickEventModal === "GOAL") {
-      addMatchGoalEvent(selectedMatch.id, teamId, quickEventPlayerName || ("Pemain " + teamName), quickEventMinute);
+      if (quickEventGoalType === "PENALTY_6M") finalPlayerName += " (P)";
+      else if (quickEventGoalType === "SECOND_PENALTY_10M") finalPlayerName += " (10m PK)";
+      else if (quickEventGoalType === "OWN_GOAL") finalPlayerName += " (OG)";
+      addMatchGoalEvent(selectedMatch.id, teamId, finalPlayerName, quickEventMinute);
     } else if (showQuickEventModal === "YELLOW_CARD" || showQuickEventModal === "RED_CARD") {
-      addMatchCardEvent(selectedMatch.id, teamId, quickEventPlayerName || ("Pemain " + teamName), showQuickEventModal, quickEventMinute);
+      addMatchCardEvent(selectedMatch.id, teamId, finalPlayerName, showQuickEventModal, quickEventMinute);
     }
 
     showQuickEventModal = null;
@@ -862,110 +894,393 @@
 
   <!-- Universal Quick Event Modal (Gol / Kartu Kuning / Kartu Merah / Foul) -->
   {#if showQuickEventModal && selectedMatch}
-    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4">
-      <div class="glass-panel max-w-md w-full rounded-3xl p-6 border-2 border-brand-500/40 shadow-2xl space-y-4 text-left animate-in fade-in zoom-in-95 duration-150">
+    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-xl flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+      <div class="relative max-w-2xl w-full bg-gradient-to-b from-navy-900/95 via-navy-950/98 to-navy-950 rounded-3xl p-5 sm:p-7 border border-brand-500/30 shadow-2xl shadow-navy-950/80 space-y-5 text-left animate-in zoom-in-95 duration-200 overflow-hidden my-auto">
         
+        <!-- Ambient Decorative Glow -->
+        <div class="absolute -top-24 -right-24 w-60 h-60 rounded-full blur-3xl pointer-events-none opacity-40 {
+          showQuickEventModal === 'GOAL' ? 'bg-emerald-500' :
+          showQuickEventModal === 'YELLOW_CARD' ? 'bg-amber-400' :
+          showQuickEventModal === 'RED_CARD' ? 'bg-rose-500' : 'bg-orange-500'
+        }"></div>
+
         <!-- Modal Header -->
-        <div class="flex justify-between items-center pb-3 border-b border-brand-500/20">
-          <div class="flex items-center space-x-2">
-            <span class="text-2xl">
+        <div class="flex justify-between items-start pb-4 border-b border-white/10 relative z-10">
+          <div class="flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-lg {
+              showQuickEventModal === 'GOAL' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+              showQuickEventModal === 'YELLOW_CARD' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+              showQuickEventModal === 'RED_CARD' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
+              'bg-orange-500/20 text-orange-400 border border-orange-500/30'
+            }">
               {showQuickEventModal === 'GOAL' ? '⚽' : showQuickEventModal === 'YELLOW_CARD' ? '🟨' : showQuickEventModal === 'RED_CARD' ? '🟥' : '⚠️'}
-            </span>
+            </div>
             <div>
-              <h3 class="text-base font-black text-white font-heading">
-                {showQuickEventModal === 'GOAL' ? 'Catat Gol Pertandingan' : showQuickEventModal === 'YELLOW_CARD' ? 'Beri Kartu Kuning' : showQuickEventModal === 'RED_CARD' ? 'Beri Kartu Merah' : 'Tambah Pelanggaran (Foul)'}
-              </h3>
-              <p class="text-[11px] text-teal-300/60 font-mono">Pertandingan: {selectedMatch.homeTeam.name} vs {selectedMatch.awayTeam.name}</p>
+              <div class="flex items-center space-x-2">
+                <h3 class="text-lg sm:text-xl font-black text-white font-heading tracking-wide">
+                  {showQuickEventModal === 'GOAL' ? 'Catat Gol Resmi' : 
+                   showQuickEventModal === 'YELLOW_CARD' ? 'Beri Kartu Kuning' : 
+                   showQuickEventModal === 'RED_CARD' ? 'Beri Kartu Merah' : 'Tambah Pelanggaran (Foul)'}
+                </h3>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold uppercase tracking-wider {
+                  showQuickEventModal === 'GOAL' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                  showQuickEventModal === 'YELLOW_CARD' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                  showQuickEventModal === 'RED_CARD' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
+                  'bg-orange-500/20 text-orange-300 border border-orange-500/30'
+                }">
+                  {showQuickEventModal}
+                </span>
+              </div>
+              <p class="text-xs text-teal-300/70 font-sans mt-0.5">
+                Match: <strong class="text-white">{selectedMatch.homeTeam.name}</strong> vs <strong class="text-white">{selectedMatch.awayTeam.name}</strong> • Skor Saat Ini: <span class="font-mono text-brand-300">{selectedMatch.homeScore} - {selectedMatch.awayScore}</span>
+              </p>
             </div>
           </div>
-          <button type="button" on:click={() => showQuickEventModal = null} class="w-7 h-7 rounded-xl bg-navy-900 hover:bg-navy-800 text-teal-300/60 hover:text-white font-bold text-sm flex items-center justify-center">✕</button>
+          <button 
+            type="button" 
+            on:click={() => showQuickEventModal = null} 
+            class="w-9 h-9 rounded-2xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white font-bold text-base flex items-center justify-center transition border border-white/10"
+            title="Tutup"
+          >
+            ✕
+          </button>
         </div>
 
-        <!-- 1. PILIH TIM -->
-        <div class="space-y-1.5">
-          <label class="text-xs font-bold text-teal-300/90 block">1. Pilih Tim Pelaku:</label>
-          <div class="grid grid-cols-2 gap-2">
+        <!-- 1. PILIH TIM (Showdown Cards) -->
+        <div class="space-y-2 relative z-10">
+          <label class="text-xs font-bold text-teal-300/90 tracking-wide uppercase flex items-center space-x-1.5">
+            <span class="w-4 h-4 rounded-full bg-brand-500/20 text-brand-300 text-[10px] flex items-center justify-center font-mono">1</span>
+            <span>Pilih Tim Terkait:</span>
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <!-- Home Team Card -->
             <button 
               type="button" 
               on:click={() => { quickEventTeamSide = 'home'; if (showQuickEventModal) openQuickEventModal(showQuickEventModal, 'home'); }}
-              class="p-2.5 rounded-xl border flex items-center space-x-2 transition text-left {quickEventTeamSide === 'home' ? 'bg-brand-500/20 border-brand-400 text-white shadow-md' : 'bg-navy-900/60 border-brand-500/15 text-slate-400 hover:text-white'}"
+              class="relative p-3.5 sm:p-4 rounded-2xl border transition-all text-left flex items-center space-x-3 group {
+                quickEventTeamSide === 'home' 
+                  ? 'bg-gradient-to-r from-brand-500/25 to-teal-500/15 border-brand-400 ring-2 ring-brand-400/30 shadow-lg shadow-brand-500/10' 
+                  : 'bg-navy-900/60 border-white/10 hover:border-brand-500/30 hover:bg-navy-900/80 text-white/70'
+              }"
             >
-              <img src={selectedMatch.homeTeam.logoUrl} alt="" class="w-6 h-6 rounded-full object-cover" />
-              <div class="truncate">
-                <span class="font-bold text-xs block truncate">{selectedMatch.homeTeam.name}</span>
-                <span class="text-[9px] text-brand-300 font-mono">Tuan Rumah</span>
+              <img src={selectedMatch.homeTeam.logoUrl} alt="" class="w-10 h-10 rounded-xl object-cover bg-navy-950 p-1 border border-white/10 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <span class="font-black text-sm block truncate text-white group-hover:text-brand-300 transition">{selectedMatch.homeTeam.name}</span>
+                <div class="flex items-center space-x-2 mt-0.5">
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-brand-500/20 text-brand-300 font-mono font-bold">TUAN RUMAH</span>
+                  <span class="text-xs font-mono font-bold text-white/50">Skor: {selectedMatch.homeScore}</span>
+                </div>
               </div>
+              {#if quickEventTeamSide === 'home'}
+                <div class="w-6 h-6 rounded-full bg-brand-400 text-navy-950 flex items-center justify-center text-xs font-black shadow shrink-0">
+                  ✓
+                </div>
+              {/if}
             </button>
 
+            <!-- Away Team Card -->
             <button 
               type="button" 
               on:click={() => { quickEventTeamSide = 'away'; if (showQuickEventModal) openQuickEventModal(showQuickEventModal, 'away'); }}
-              class="p-2.5 rounded-xl border flex items-center space-x-2 transition text-left {quickEventTeamSide === 'away' ? 'bg-teal-500/20 border-teal-400 text-white shadow-md' : 'bg-navy-900/60 border-teal-500/15 text-slate-400 hover:text-white'}"
+              class="relative p-3.5 sm:p-4 rounded-2xl border transition-all text-left flex items-center space-x-3 group {
+                quickEventTeamSide === 'away' 
+                  ? 'bg-gradient-to-r from-teal-500/25 to-emerald-500/15 border-teal-400 ring-2 ring-teal-400/30 shadow-lg shadow-teal-500/10' 
+                  : 'bg-navy-900/60 border-white/10 hover:border-teal-500/30 hover:bg-navy-900/80 text-white/70'
+              }"
             >
-              <img src={selectedMatch.awayTeam.logoUrl} alt="" class="w-6 h-6 rounded-full object-cover" />
-              <div class="truncate">
-                <span class="font-bold text-xs block truncate">{selectedMatch.awayTeam.name}</span>
-                <span class="text-[9px] text-teal-300 font-mono">Tim Tamu</span>
+              <img src={selectedMatch.awayTeam.logoUrl} alt="" class="w-10 h-10 rounded-xl object-cover bg-navy-950 p-1 border border-white/10 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <span class="font-black text-sm block truncate text-white group-hover:text-teal-300 transition">{selectedMatch.awayTeam.name}</span>
+                <div class="flex items-center space-x-2 mt-0.5">
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 font-mono font-bold">TIM TAMU</span>
+                  <span class="text-xs font-mono font-bold text-white/50">Skor: {selectedMatch.awayScore}</span>
+                </div>
               </div>
+              {#if quickEventTeamSide === 'away'}
+                <div class="w-6 h-6 rounded-full bg-teal-400 text-navy-950 flex items-center justify-center text-xs font-black shadow shrink-0">
+                  ✓
+                </div>
+              {/if}
             </button>
           </div>
         </div>
 
         {#if showQuickEventModal !== 'FOUL'}
           <!-- 2. PILIH PEMAIN -->
-          <div class="space-y-1.5">
-            <div class="flex justify-between items-center">
-              <label class="text-xs font-bold text-teal-300/90">2. Pilih Atlet / Pemain:</label>
-              <span class="text-[10px] text-teal-300/60">Terpilih: <strong>#{quickEventPlayerNumber} {quickEventPlayerName}</strong></span>
+          <div class="space-y-2.5 relative z-10">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <label class="text-xs font-bold text-teal-300/90 tracking-wide uppercase flex items-center space-x-1.5">
+                <span class="w-4 h-4 rounded-full bg-brand-500/20 text-brand-300 text-[10px] flex items-center justify-center font-mono">2</span>
+                <span>Pilih Atlet / Pemain:</span>
+              </label>
+              
+              {#if quickEventPlayerName}
+                <div class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-brand-500/20 border border-brand-400/40 text-brand-200 text-xs font-bold">
+                  <span class="w-2 h-2 rounded-full bg-brand-400 animate-pulse"></span>
+                  <span>Terpilih: #{quickEventPlayerNumber} {quickEventPlayerName}</span>
+                </div>
+              {/if}
             </div>
 
-            {#if activeQuickPlayers.length > 0}
-              <div class="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto custom-scrollbar p-1 rounded-xl bg-navy-900/50 border border-brand-500/15">
-                {#each activeQuickPlayers as p}
+            <!-- Search & Position Filter Chips -->
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="relative flex-1">
+                <input 
+                  type="text" 
+                  placeholder="🔍 Cari nama atau nomor punggung..."
+                  bind:value={quickEventSearch}
+                  class="w-full bg-navy-900/90 border border-white/10 focus:border-brand-400 rounded-xl px-3.5 py-2 text-xs font-medium text-white placeholder-white/40 focus:outline-none transition shadow-inner"
+                />
+                {#if quickEventSearch}
+                  <button 
+                    type="button" 
+                    on:click={() => quickEventSearch = ''} 
+                    class="absolute right-2.5 top-2 text-xs text-white/50 hover:text-white"
+                  >✕</button>
+                {/if}
+              </div>
+
+              <!-- Filter tabs -->
+              <div class="inline-flex rounded-xl bg-navy-900/80 p-1 border border-white/10 shrink-0">
+                <button 
+                  type="button" 
+                  on:click={() => quickEventPositionFilter = 'ALL'} 
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition {quickEventPositionFilter === 'ALL' ? 'bg-brand-500 text-navy-950 shadow' : 'text-white/60 hover:text-white'}"
+                >Semua</button>
+                <button 
+                  type="button" 
+                  on:click={() => quickEventPositionFilter = 'STARTER'} 
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition {quickEventPositionFilter === 'STARTER' ? 'bg-brand-500 text-navy-950 shadow' : 'text-white/60 hover:text-white'}"
+                >Inti (P)</button>
+                <button 
+                  type="button" 
+                  on:click={() => quickEventPositionFilter = 'SUB'} 
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition {quickEventPositionFilter === 'SUB' ? 'bg-brand-500 text-navy-950 shadow' : 'text-white/60 hover:text-white'}"
+                >Cadangan (S)</button>
+                <button 
+                  type="button" 
+                  on:click={() => quickEventPositionFilter = 'GK'} 
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition {quickEventPositionFilter === 'GK' ? 'bg-brand-500 text-navy-950 shadow' : 'text-white/60 hover:text-white'}"
+                >Kiper (GK)</button>
+              </div>
+            </div>
+
+            <!-- Player Grid -->
+            {#if filteredQuickPlayers.length > 0}
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto custom-scrollbar p-1.5 rounded-2xl bg-navy-900/40 border border-white/10">
+                {#each filteredQuickPlayers as p}
                   <button 
                     type="button" 
                     on:click={() => handleSelectQuickPlayer(p)}
-                    class="p-1.5 rounded-lg text-left transition flex items-center justify-between {quickEventPlayerName === p.fullName ? 'bg-brand-500 text-navy-950 font-bold shadow' : 'bg-navy-950/80 text-white hover:bg-brand-500/10'}"
+                    class="p-2.5 rounded-xl text-left transition flex items-center space-x-3 group {
+                      quickEventPlayerName === p.fullName 
+                        ? 'bg-gradient-to-r from-brand-500 to-teal-400 text-navy-950 font-black shadow-lg shadow-brand-500/20 ring-2 ring-white/30' 
+                        : 'bg-navy-950/70 border border-white/5 text-white hover:bg-white/5 hover:border-brand-500/30'
+                    }"
                   >
-                    <span class="truncate text-[11px]">#{p.jerseyNumber} {p.fullName}</span>
-                    <span class="text-[9px] font-mono px-1 rounded {quickEventPlayerName === p.fullName ? 'bg-navy-950 text-white' : 'text-teal-300/50'}">{p.position || 'P'}</span>
+                    <!-- Jersey Number Badge -->
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center font-mono font-black text-sm shrink-0 {
+                      quickEventPlayerName === p.fullName 
+                        ? 'bg-navy-950 text-brand-300' 
+                        : 'bg-white/10 text-brand-300 group-hover:bg-brand-500/20'
+                    }">
+                      #{p.jerseyNumber}
+                    </div>
+
+                    <!-- Player Info -->
+                    <div class="min-w-0 flex-1">
+                      <span class="text-xs font-bold block truncate {quickEventPlayerName === p.fullName ? 'text-navy-950' : 'text-white'}">
+                        {p.fullName}
+                      </span>
+                      <div class="flex items-center space-x-1.5 mt-0.5">
+                        <span class="text-[9px] font-mono px-1.5 py-0.2 rounded {
+                          quickEventPlayerName === p.fullName ? 'bg-navy-950/20 text-navy-900 font-bold' : 'bg-white/5 text-white/50'
+                        }">
+                          {p.position || 'PEMAIN'}
+                        </span>
+                        <span class="text-[9px] font-mono font-bold {
+                          quickEventPlayerName === p.fullName ? 'text-navy-900' : p.status === 'P' ? 'text-brand-300' : 'text-white/40'
+                        }">
+                          {p.status === 'P' ? '★ Starter' : 'Sub'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {#if quickEventPlayerName === p.fullName}
+                      <span class="text-sm font-black">✓</span>
+                    {/if}
                   </button>
                 {/each}
               </div>
             {:else}
-              <input 
-                type="text" 
-                placeholder="Ketik nama pemain..."
-                bind:value={quickEventPlayerName}
-                class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-brand-400"
-              />
+              <div class="p-4 rounded-2xl bg-navy-900/40 border border-white/10 text-center space-y-2">
+                <p class="text-xs text-white/60">Tidak ditemukan pemain yang cocok dengan filter.</p>
+                <input 
+                  type="text" 
+                  placeholder="Atau ketik nama pemain secara manual di sini..."
+                  bind:value={quickEventPlayerName}
+                  class="w-full bg-navy-950 border border-brand-500/30 rounded-xl px-3.5 py-2 text-xs font-bold text-white focus:outline-none focus:border-brand-400"
+                />
+              </div>
+            {/if}
+
+            <!-- Sub-options: Goal Type or Card Reason -->
+            {#if showQuickEventModal === 'GOAL'}
+              <div class="pt-2 border-t border-white/10 space-y-1.5">
+                <label class="text-[11px] font-bold text-teal-300/80 uppercase font-mono">Tipe Gol:</label>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  <button 
+                    type="button" 
+                    on:click={() => quickEventGoalType = 'OPEN_PLAY'}
+                    class="py-1.5 px-2 rounded-xl text-xs font-bold border transition text-center {quickEventGoalType === 'OPEN_PLAY' ? 'bg-brand-500 text-navy-950 border-brand-400 shadow' : 'bg-navy-900/60 border-white/10 text-white/70 hover:text-white'}"
+                  >
+                    ⚽ Open Play
+                  </button>
+                  <button 
+                    type="button" 
+                    on:click={() => quickEventGoalType = 'PENALTY_6M'}
+                    class="py-1.5 px-2 rounded-xl text-xs font-bold border transition text-center {quickEventGoalType === 'PENALTY_6M' ? 'bg-brand-500 text-navy-950 border-brand-400 shadow' : 'bg-navy-900/60 border-white/10 text-white/70 hover:text-white'}"
+                  >
+                    🎯 Penalti 6m
+                  </button>
+                  <button 
+                    type="button" 
+                    on:click={() => quickEventGoalType = 'SECOND_PENALTY_10M'}
+                    class="py-1.5 px-2 rounded-xl text-xs font-bold border transition text-center {quickEventGoalType === 'SECOND_PENALTY_10M' ? 'bg-amber-500 text-navy-950 border-amber-400 shadow' : 'bg-navy-900/60 border-white/10 text-white/70 hover:text-white'}"
+                  >
+                    🚀 Penalti 10m
+                  </button>
+                  <button 
+                    type="button" 
+                    on:click={() => quickEventGoalType = 'OWN_GOAL'}
+                    class="py-1.5 px-2 rounded-xl text-xs font-bold border transition text-center {quickEventGoalType === 'OWN_GOAL' ? 'bg-rose-500 text-white border-rose-400 shadow' : 'bg-navy-900/60 border-white/10 text-white/70 hover:text-white'}"
+                  >
+                    ↩️ Bunuh Diri (OG)
+                  </button>
+                </div>
+              </div>
+            {:else if showQuickEventModal === 'YELLOW_CARD' || showQuickEventModal === 'RED_CARD'}
+              <div class="pt-2 border-t border-white/10 space-y-1.5">
+                <label class="text-[11px] font-bold text-teal-300/80 uppercase font-mono">Alasan Pelanggaran / Kartu:</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {#each [
+                    'Menjegal Keras / Pelanggaran Taktikal',
+                    'Handball Disengaja',
+                    'Protes Berlebihan Terhadap Wasit',
+                    'Mengulur Waktu Pertandingan'
+                  ] as reason}
+                    <button 
+                      type="button" 
+                      on:click={() => quickEventCardReason = reason}
+                      class="py-1.5 px-3 rounded-xl text-left text-xs font-bold border transition truncate {quickEventCardReason === reason ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow' : 'bg-navy-900/60 border-white/10 text-white/60 hover:text-white'}"
+                    >
+                      • {reason}
+                    </button>
+                  {/each}
+                </div>
+              </div>
             {/if}
           </div>
         {/if}
 
-        <!-- 3. MENIT KEJADIAN -->
-        <div class="space-y-1">
-          <label class="text-xs font-bold text-teal-300/90 block">
-            {showQuickEventModal === 'FOUL' ? '2. Menit Pelanggaran:' : '3. Menit Kejadian:'}
-          </label>
-          <div class="flex items-center space-x-2">
-            <input 
-              type="number" 
-              min="1" 
-              max="50" 
-              bind:value={quickEventMinute}
-              class="w-24 bg-navy-950 border border-brand-500/30 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none focus:border-brand-400"
-            />
-            <span class="text-xs font-mono text-teal-300/60">Menit ke- (1 - 40)</span>
+        <!-- 3. MENIT KEJADIAN (Interactive Stepper & Presets) -->
+        <div class="space-y-2 relative z-10 pt-1 border-t border-white/10">
+          <div class="flex justify-between items-center">
+            <label class="text-xs font-bold text-teal-300/90 tracking-wide uppercase flex items-center space-x-1.5">
+              <span class="w-4 h-4 rounded-full bg-brand-500/20 text-brand-300 text-[10px] flex items-center justify-center font-mono">
+                {showQuickEventModal === 'FOUL' ? '2' : '3'}
+              </span>
+              <span>Menit Terjadinya Peristiwa:</span>
+            </label>
+            <span class="text-[11px] text-white/50 font-mono">Regulasi Futsal: Menit 1 - 40</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Stepper Controller -->
+            <div class="inline-flex items-center rounded-2xl bg-navy-900 border border-white/15 p-1">
+              <button 
+                type="button" 
+                on:click={() => adjustQuickMinute(-5)} 
+                class="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-white/70 hover:text-white font-mono text-xs font-bold transition"
+                title="Mundur 5 Menit"
+              >-5'</button>
+              <button 
+                type="button" 
+                on:click={() => adjustQuickMinute(-1)} 
+                class="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-white/70 hover:text-white font-mono text-xs font-bold transition"
+                title="Mundur 1 Menit"
+              >-1'</button>
+
+              <div class="px-4 py-1 flex items-center space-x-1 font-mono">
+                <span class="text-base font-black text-brand-300">{quickEventMinute}</span>
+                <span class="text-xs text-white/50 font-bold">'</span>
+              </div>
+
+              <button 
+                type="button" 
+                on:click={() => adjustQuickMinute(1)} 
+                class="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-white/70 hover:text-white font-mono text-xs font-bold transition"
+                title="Maju 1 Menit"
+              >+1'</button>
+              <button 
+                type="button" 
+                on:click={() => adjustQuickMinute(5)} 
+                class="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-white/70 hover:text-white font-mono text-xs font-bold transition"
+                title="Maju 5 Menit"
+              >+5'</button>
+            </div>
+
+            <!-- Quick Presets -->
+            <div class="flex items-center space-x-1.5 overflow-x-auto py-1">
+              <button 
+                type="button" 
+                on:click={() => quickEventMinute = Math.min(40, Math.max(1, Math.floor((1200 - timerSeconds) / 60) + (matchPeriod === "BABAK_2" ? 20 : 0) + 1))}
+                class="px-2.5 py-1.5 rounded-xl bg-brand-500/15 border border-brand-400/30 hover:bg-brand-500/25 text-brand-300 text-xs font-bold font-mono transition flex items-center space-x-1"
+              >
+                <span>⏱️ Live Timer</span>
+              </button>
+              {#each [5, 10, 15, 20, 25, 30, 35, 40] as presetMin}
+                <button 
+                  type="button" 
+                  on:click={() => quickEventMinute = presetMin}
+                  class="px-2 py-1 rounded-xl font-mono text-xs font-bold transition {quickEventMinute === presetMin ? 'bg-brand-500 text-navy-950 shadow' : 'bg-navy-900/60 border border-white/5 text-white/50 hover:text-white'}"
+                >
+                  {presetMin}'
+                </button>
+              {/each}
+            </div>
           </div>
         </div>
 
-        <!-- Tombol Eksekusi -->
-        <div class="pt-2 flex space-x-2">
+        <!-- Live Event Summary Preview Banner -->
+        <div class="p-3.5 rounded-2xl bg-gradient-to-r from-navy-900 to-navy-950 border border-white/10 flex items-center space-x-3">
+          <div class="text-xl">
+            {showQuickEventModal === 'GOAL' ? '⚽' : showQuickEventModal === 'YELLOW_CARD' ? '🟨' : showQuickEventModal === 'RED_CARD' ? '🟥' : '⚠️'}
+          </div>
+          <div class="min-w-0 flex-1">
+            <span class="text-[10px] text-white/40 uppercase font-mono tracking-wider block">Ringkasan Aksi:</span>
+            <p class="text-xs font-bold text-white truncate">
+              {#if showQuickEventModal === 'FOUL'}
+                Tambah Pelanggaran (Foul) untuk <strong class="text-brand-300">{quickEventTeamSide === 'home' ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name}</strong> pada Menit ke-{quickEventMinute}'
+              {:else}
+                {showQuickEventModal === 'GOAL' ? 'Gol' : showQuickEventModal === 'YELLOW_CARD' ? 'Kartu Kuning' : 'Kartu Merah'} 
+                {#if showQuickEventModal === 'GOAL' && quickEventGoalType !== 'OPEN_PLAY'}
+                  ({quickEventGoalType === 'PENALTY_6M' ? 'Penalti 6m' : quickEventGoalType === 'SECOND_PENALTY_10M' ? '10m PK' : 'OG'})
+                {/if}
+                untuk <strong class="text-brand-300">{quickEventTeamSide === 'home' ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name}</strong> 
+                oleh <span class="text-teal-300">#{quickEventPlayerNumber} {quickEventPlayerName || '(Pemain)'}</span> 
+                pada Menit ke-{quickEventMinute}'
+              {/if}
+            </p>
+          </div>
+        </div>
+
+        <!-- Tombol Aksi Eksekusi -->
+        <div class="pt-2 flex items-center space-x-3">
           <button 
             type="button" 
             on:click={() => showQuickEventModal = null}
-            class="flex-1 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-teal-300 font-bold text-xs border border-brand-500/20 transition"
+            class="px-5 py-3 rounded-2xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white font-bold text-xs border border-white/10 transition"
           >
             Batal
           </button>
@@ -973,9 +1288,17 @@
           <button 
             type="button" 
             on:click={submitQuickEvent}
-            class="flex-2 py-2.5 rounded-xl bg-gradient-to-r from-brand-500 to-teal-400 hover:from-brand-400 hover:to-teal-300 text-navy-950 font-black text-xs shadow-lg shadow-brand-500/20 transition"
+            class="flex-1 py-3 px-6 rounded-2xl font-black text-xs uppercase tracking-wider transition shadow-xl flex items-center justify-center space-x-2 {
+              showQuickEventModal === 'GOAL' 
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-navy-950 shadow-emerald-500/25' :
+              showQuickEventModal === 'YELLOW_CARD'
+                ? 'bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-navy-950 shadow-amber-500/25' :
+              showQuickEventModal === 'RED_CARD'
+                ? 'bg-gradient-to-r from-rose-600 to-red-500 hover:from-rose-500 hover:to-red-400 text-white shadow-rose-600/25' :
+                'bg-gradient-to-r from-orange-500 to-amber-400 hover:from-orange-400 hover:to-amber-300 text-navy-950 shadow-orange-500/25'
+            }"
           >
-            ✓ Simpan & Catat Event
+            <span>✓ Simpan & Publikasikan Event</span>
           </button>
         </div>
 
