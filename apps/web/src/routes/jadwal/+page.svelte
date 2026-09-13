@@ -88,7 +88,7 @@
             on:click={() => selectedReportMatch = match}
             class="flex-1 py-2 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 text-teal-200 border border-brand-400/30 font-bold text-xs transition flex items-center justify-center space-x-1"
           >
-            <span>DSP &rarr;</span>
+            <span>📄 Berita Acara & DSP</span>
           </button>
         </div>
       </div>

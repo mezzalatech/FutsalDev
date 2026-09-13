@@ -55,8 +55,8 @@
             📊
           </div>
           <div>
-            <h3 class="text-base font-bold text-white font-heading">Berita Acara & Lembar Skor Pertandingan (Format Resmi Excel AAFI)</h3>
-            <p class="text-xs text-teal-200/60">Formulir standarisasi pengawas pertandingan, timer, fouls, roster dan pencetak gol</p>
+            <h3 class="text-base font-bold text-white font-heading">Lembar Berita Acara & Skor Resmi Pertandingan (Terkoneksi DSP)</h3>
+            <p class="text-xs text-teal-200/60">Terhubung langsung dengan data DSP resmi klub, nomor punggung atlet, ofisial, dan pencatatan event gol/kartu</p>
           </div>
         </div>
 

@@ -1,35 +1,177 @@
 <script lang="ts">
-  import type { Match, OfficialMatchReport } from "../../types";
-  import { matchReportsStore, saveOfficialMatchReport, initialMatchReport } from "../../stores/futsal";
+  import type { Match, OfficialMatchReport, DSPPlayer } from "../../types";
+  import { matchReportsStore, saveOfficialMatchReport, initialMatchReport, playersStore } from "../../stores/futsal";
 
   export let match: Match | null = null;
   export let editable = true;
 
+  let viewMode: "DIGITAL" | "PRINT_PREVIEW" = "DIGITAL";
   let isEditing = true;
   let saveNotification = false;
 
   const matchId = match?.id || "m-1";
 
-  // Load from store or initialize
+  // Reactive match score & details
+  $: homeScore = match?.homeScore ?? 0;
+  $: awayScore = match?.awayScore ?? 0;
+  $: homeTeamName = match?.homeTeam?.name || "Tim Tuan Rumah";
+  $: awayTeamName = match?.awayTeam?.name || "Tim Tamu";
+  $: homeTeamLogo = match?.homeTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
+  $: awayTeamLogo = match?.awayTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
+
+  // Connect 100% to DSP: check matchReportsStore, match.dspTeamA/B
+  $: existingReport = match ? $matchReportsStore[match.id] : null;
+  $: dspA = existingReport?.teamA || match?.dspTeamA || null;
+  $: dspB = existingReport?.teamB || match?.dspTeamB || null;
+
+  // 1. DYNAMIC ROSTER FOR TEAM A (From DSP or Club Players)
+  $: teamAPlayers = (() => {
+    if (dspA && dspA.players && dspA.players.length > 0) {
+      return dspA.players;
+    }
+    if (match) {
+      const clubRoster = $playersStore.filter(p => 
+        p.teamId === match?.homeTeam?.id || 
+        (p.teamName && p.teamName.toLowerCase().includes(homeTeamName.toLowerCase()))
+      );
+      if (clubRoster.length > 0) {
+        return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+          playerId: p.id,
+          jerseyNumber: p.jerseyNumber || (idx + 1),
+          fullName: p.fullName.toUpperCase(),
+          position: p.position,
+          status: idx < 5 ? "P" : "S",
+          isCaptain: idx === 0,
+          isGk: p.position === "GK",
+          yellowCard1Minute: "",
+          yellowCard2Minute: "",
+          redCardMinute: "",
+          goals: ["", "", "", "", "", "", "", "", "", ""],
+        }));
+      }
+    }
+    return initialMatchReport.teamA.players;
+  })();
+
+  // 2. DYNAMIC ROSTER FOR TEAM B (From DSP or Club Players)
+  $: teamBPlayers = (() => {
+    if (dspB && dspB.players && dspB.players.length > 0) {
+      return dspB.players;
+    }
+    if (match) {
+      const clubRoster = $playersStore.filter(p => 
+        p.teamId === match?.awayTeam?.id || 
+        (p.teamName && p.teamName.toLowerCase().includes(awayTeamName.toLowerCase()))
+      );
+      if (clubRoster.length > 0) {
+        return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+          playerId: p.id,
+          jerseyNumber: p.jerseyNumber || (idx + 1),
+          fullName: p.fullName.toUpperCase(),
+          position: p.position,
+          status: idx < 5 ? "P" : "S",
+          isCaptain: idx === 0,
+          isGk: p.position === "GK",
+          yellowCard1Minute: "",
+          yellowCard2Minute: "",
+          redCardMinute: "",
+          goals: ["", "", "", "", "", "", "", "", "", ""],
+        }));
+      }
+    }
+    return initialMatchReport.teamB.players;
+  })();
+
+  // Load from store or initialize dynamically
   let report: OfficialMatchReport = {
     ...initialMatchReport,
     matchId,
     competitionTitle: match?.competitionTitle || initialMatchReport.competitionTitle,
+    ageCategory: match?.ageCategory || "U16",
+    venue: match?.venue || initialMatchReport.venue,
+    matchDate: match?.matchDate || initialMatchReport.matchDate,
+    referee1: existingReport?.referee1 || "MUKHLIS (Wasit 1)",
+    referee2: existingReport?.referee2 || "DANANG (Wasit 2)",
+    referee3: existingReport?.referee3 || "GALANG (Wasit 3)",
+    timeKeeper: existingReport?.timeKeeper || "HENDRA (Timekeeper)",
+    matchCommissioner: existingReport?.matchCommissioner || "Drs. H. Bambang Suherman",
+    score1stA: existingReport?.score1stA ?? Math.floor(homeScore / 2),
+    score2ndA: existingReport?.score2ndA ?? Math.ceil(homeScore / 2),
+    score1stB: existingReport?.score1stB ?? Math.floor(awayScore / 2),
+    score2ndB: existingReport?.score2ndB ?? Math.ceil(awayScore / 2),
+    foulsA1: existingReport?.foulsA1 || [true, true, false, false, false],
+    foulsA2: existingReport?.foulsA2 || [true, false, false, false, false],
+    foulsB1: existingReport?.foulsB1 || [true, true, true, false, false],
+    foulsB2: existingReport?.foulsB2 || [true, true, false, false, false],
     teamA: {
-      ...initialMatchReport.teamA,
-      teamName: match?.homeTeam?.name || initialMatchReport.teamA.teamName,
-      headCoach: match?.homeTeam?.headCoach || initialMatchReport.teamA.headCoach,
+      teamId: match?.homeTeam?.id || "team-1",
+      teamName: homeTeamName,
+      jerseyColor: dspA?.jerseyColor || "Putih / Hijau",
+      gkJerseyColor: dspA?.gkJerseyColor || "Kuning Stabilo",
+      headCoach: dspA?.headCoach || match?.homeTeam?.headCoach || "Coach Yohan",
+      manager: dspA?.manager || "Manajer Tim",
+      timeOut1stHalf: dspA?.timeOut1stHalf || "11'",
+      timeOut2ndHalf: dspA?.timeOut2ndHalf || "32'",
+      isLocked: !!dspA?.isLocked,
+      submittedAt: dspA?.submittedAt || "",
+      players: teamAPlayers,
     },
     teamB: {
-      ...initialMatchReport.teamB,
-      teamName: match?.awayTeam?.name || initialMatchReport.teamB.teamName,
-      headCoach: match?.awayTeam?.headCoach || initialMatchReport.teamB.headCoach,
+      teamId: match?.awayTeam?.id || "team-2",
+      teamName: awayTeamName,
+      jerseyColor: dspB?.jerseyColor || "Hitam / Merah",
+      gkJerseyColor: dspB?.gkJerseyColor || "Biru Langit",
+      headCoach: dspB?.headCoach || match?.awayTeam?.headCoach || "Coach Ihip",
+      manager: dspB?.manager || "Manajer Tim",
+      timeOut1stHalf: dspB?.timeOut1stHalf || "18'",
+      timeOut2ndHalf: dspB?.timeOut2ndHalf || "36'",
+      isLocked: !!dspB?.isLocked,
+      submittedAt: dspB?.submittedAt || "",
+      players: teamBPlayers,
     },
+    status: (match?.status === "FT" || match?.status === "COMPLETED") ? "FINALIZED" : "DRAFT",
+    specialNotes: existingReport?.specialNotes || "Pertandingan berjalan tertib sesuai regulasi resmi liga.",
   };
 
+  // Synchronize when store or match updates
   $: {
     if ($matchReportsStore[matchId]) {
       report = { ...$matchReportsStore[matchId] };
+    }
+  }
+
+  // Auto-fill events (Goals, Yellow, Red Cards) from match.events into players roster
+  $: {
+    if (match?.events && match.events.length > 0) {
+      for (const ev of match.events) {
+        // Check Team A
+        const pA = report.teamA.players.find(p => ((ev as any).playerId && p.playerId === (ev as any).playerId) || p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || ev.playerName.toUpperCase().includes(p.fullName.toUpperCase()));
+        if (pA) {
+          if (ev.eventType === "GOAL" && !pA.goals.includes(String(ev.minute))) {
+            const emptyIdx = pA.goals.findIndex(g => !g);
+            if (emptyIdx !== -1) pA.goals[emptyIdx] = String(ev.minute);
+          } else if (ev.eventType === "YELLOW_CARD") {
+            if (!pA.yellowCard1Minute) pA.yellowCard1Minute = String(ev.minute);
+            else if (!pA.yellowCard2Minute) pA.yellowCard2Minute = String(ev.minute);
+          } else if (ev.eventType === "RED_CARD") {
+            pA.redCardMinute = String(ev.minute);
+          }
+        }
+
+        // Check Team B
+        const pB = report.teamB.players.find(p => ((ev as any).playerId && p.playerId === (ev as any).playerId) || p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || ev.playerName.toUpperCase().includes(p.fullName.toUpperCase()));
+        if (pB) {
+          if (ev.eventType === "GOAL" && !pB.goals.includes(String(ev.minute))) {
+            const emptyIdx = pB.goals.findIndex(g => !g);
+            if (emptyIdx !== -1) pB.goals[emptyIdx] = String(ev.minute);
+          } else if (ev.eventType === "YELLOW_CARD") {
+            if (!pB.yellowCard1Minute) pB.yellowCard1Minute = String(ev.minute);
+            else if (!pB.yellowCard2Minute) pB.yellowCard2Minute = String(ev.minute);
+          } else if (ev.eventType === "RED_CARD") {
+            pB.redCardMinute = String(ev.minute);
+          }
+        }
+      }
     }
   }
 
@@ -44,15 +186,10 @@
 
   function toggleFoul(half: "A1" | "A2" | "B1" | "B2", index: number) {
     if (!isEditing) return;
-    if (half === "A1") {
-      report.foulsA1[index] = !report.foulsA1[index];
-    } else if (half === "A2") {
-      report.foulsA2[index] = !report.foulsA2[index];
-    } else if (half === "B1") {
-      report.foulsB1[index] = !report.foulsB1[index];
-    } else if (half === "B2") {
-      report.foulsB2[index] = !report.foulsB2[index];
-    }
+    if (half === "A1") report.foulsA1[index] = !report.foulsA1[index];
+    else if (half === "A2") report.foulsA2[index] = !report.foulsA2[index];
+    else if (half === "B1") report.foulsB1[index] = !report.foulsB1[index];
+    else if (half === "B2") report.foulsB2[index] = !report.foulsB2[index];
     handleAutoSave();
   }
 
@@ -76,549 +213,717 @@
   }
 </script>
 
-<!-- Official AAFI Excel-Themed Match Report Component -->
-<div class="space-y-3">
+<div class="space-y-5 select-none">
   
-  <!-- Editor Mode Switcher Bar (Hidden on print) -->
-  <div class="print:hidden flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-navy-950/90 border border-brand-500/20 text-xs">
+  <!-- ================= TOP CONTROL BAR (Hidden on Print) ================= -->
+  <div class="print:hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-3 p-4 rounded-2xl bg-navy-950/90 border border-brand-500/25 shadow-xl">
+    
+    <!-- View Switcher -->
     <div class="flex items-center space-x-2">
-      <span class="font-bold text-brand-300">Mode Operator Pengawas:</span>
+      <span class="text-xs font-bold text-teal-300/70 mr-1">Tampilan:</span>
       <button 
         type="button"
-        on:click={() => isEditing = true}
-        class="px-3 py-1.5 rounded-xl font-bold transition {isEditing ? 'bg-gradient-to-r from-brand-500 to-teal-400 text-navy-950 shadow-md' : 'bg-navy-900 text-teal-200/60 hover:text-white'}"
+        on:click={() => viewMode = "DIGITAL"}
+        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 {viewMode === 'DIGITAL' ? 'bg-gradient-to-r from-brand-500 to-teal-400 text-navy-950 shadow-md' : 'bg-navy-900 text-teal-200/60 hover:text-white border border-brand-500/20'}"
       >
-        ✏️ Mode Input / Wasit Meja
+        <span>🎛️ Berita Acara Modern</span>
       </button>
+
       <button 
         type="button"
-        on:click={() => isEditing = false}
-        class="px-3 py-1.5 rounded-xl font-bold transition {!isEditing ? 'bg-brand-500 text-navy-950 shadow-md' : 'bg-navy-900 text-teal-200/60 hover:text-white'}"
+        on:click={() => viewMode = "PRINT_PREVIEW"}
+        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 {viewMode === 'PRINT_PREVIEW' ? 'bg-gradient-to-r from-brand-500 to-teal-400 text-navy-950 shadow-md' : 'bg-navy-900 text-teal-200/60 hover:text-white border border-brand-500/20'}"
       >
-        👁️ Mode Pratinjau Bersih
+        <span>📄 Format Cetak Resmi (A4)</span>
       </button>
     </div>
 
-    <div class="flex items-center space-x-2">
+    <!-- Actions Bar -->
+    <div class="flex items-center space-x-2 w-full md:w-auto justify-end">
       {#if saveNotification}
-        <span class="text-emerald-400 font-bold animate-pulse">✓ Laporan Disahkan & Dikunci!</span>
+        <span class="text-emerald-400 font-bold text-xs animate-pulse">✓ Berita Acara Disahkan!</span>
       {/if}
+
+      <button 
+        type="button"
+        on:click={() => isEditing = !isEditing}
+        class="px-3 py-1.5 rounded-xl text-xs font-bold transition border border-brand-500/30 {isEditing ? 'bg-brand-500/20 text-brand-300' : 'bg-navy-900 text-teal-300/60 hover:text-white'}"
+      >
+        {isEditing ? '✏️ Mode Input Aktif' : '🔒 Mode Kunci'}
+      </button>
+
       <button 
         type="button"
         on:click={handleFinalizeReport}
-        class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-sm flex items-center space-x-1"
+        class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-navy-950 font-black text-xs shadow-md transition flex items-center space-x-1"
       >
-        <span>🔒 Sahkan & Kunci Berita Acara</span>
+        <span>🔒 Kunci & Sahkan Berita Acara</span>
       </button>
     </div>
   </div>
 
-  <!-- Excel Grid Container -->
-  <div class="bg-white text-slate-900 font-sans p-4 sm:p-6 rounded-2xl shadow-2xl border border-slate-300 overflow-x-auto text-[11px] leading-tight select-none print:p-0 print:border-none print:shadow-none print:text-black">
-    
-    <div class="min-w-[1040px] mx-auto border-2 border-slate-800 bg-white">
+  <!-- ================= MODE 1: MODERN FUTSAL ARENA DIGITAL VIEW ================= -->
+  {#if viewMode === "DIGITAL"}
+    <div class="space-y-6">
       
-      <!-- Top Referee Bar -->
-      <div class="grid grid-cols-4 bg-[#e2efda] border-b-2 border-slate-800 font-bold text-center py-1.5 text-xs text-slate-800 items-center">
-        <div class="border-r border-slate-400 px-2 flex items-center justify-center space-x-1">
-          <span>Referee:</span>
-          {#if isEditing}
-            <input type="text" bind:value={report.referee1} on:input={handleAutoSave} class="bg-white border border-slate-400 rounded px-1.5 py-0.5 text-xs font-black text-black uppercase w-28 text-center" />
-          {:else}
-            <span class="font-extrabold text-black">{report.referee1}</span>
-          {/if}
-        </div>
-
-        <div class="border-r border-slate-400 px-2 flex items-center justify-center space-x-1">
-          <span>2nd Referee:</span>
-          {#if isEditing}
-            <input type="text" bind:value={report.referee2} on:input={handleAutoSave} class="bg-white border border-slate-400 rounded px-1.5 py-0.5 text-xs font-black text-black uppercase w-28 text-center" />
-          {:else}
-            <span class="font-extrabold text-black">{report.referee2}</span>
-          {/if}
-        </div>
-
-        <div class="border-r border-slate-400 px-2 flex items-center justify-center space-x-1">
-          <span>3rd Referee:</span>
-          {#if isEditing}
-            <input type="text" bind:value={report.referee3} on:input={handleAutoSave} class="bg-white border border-slate-400 rounded px-1.5 py-0.5 text-xs font-black text-black uppercase w-28 text-center" />
-          {:else}
-            <span class="font-extrabold text-black">{report.referee3}</span>
-          {/if}
-        </div>
-
-        <div class="px-2 flex items-center justify-center space-x-1">
-          <span>Time Keeper:</span>
-          {#if isEditing}
-            <input type="text" bind:value={report.timeKeeper} on:input={handleAutoSave} class="bg-white border border-slate-400 rounded px-1.5 py-0.5 text-xs font-black text-black uppercase w-28 text-center" />
-          {:else}
-            <span class="font-extrabold text-black">{report.timeKeeper}</span>
-          {/if}
-        </div>
-      </div>
-
-      <!-- Team Names Banner -->
-      <div class="grid grid-cols-12 border-b-2 border-slate-800 bg-black text-white text-center font-black text-sm">
-        <div class="col-span-5 py-1 bg-black text-white uppercase tracking-wider">
-          Team A: {report.teamA.teamName}
-        </div>
-        <div class="col-span-2 py-1 bg-[#d9e1f2] text-slate-900 border-x-2 border-black font-extrabold text-xs flex items-center justify-center">
-          MATCH SCORE
-        </div>
-        <div class="col-span-5 py-1 bg-black text-white uppercase tracking-wider">
-          Team B: {report.teamB.teamName}
-        </div>
-      </div>
-
-      <!-- Jersey & Score Details Row -->
-      <div class="grid grid-cols-12 border-b-2 border-slate-800 bg-[#f2f2f2] text-xs">
+      <!-- HERO MATCH SCOREBOARD -->
+      <div class="relative overflow-hidden rounded-3xl bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 border border-brand-500/30 shadow-2xl p-6 sm:p-8">
         
-        <!-- Team A Jersey Info -->
-        <div class="col-span-5 p-2 border-r-2 border-slate-800 space-y-1 bg-[#e2efda]/40">
-          <div class="flex justify-between items-center">
-            <span class="text-slate-600 font-semibold">Jersey Colour:</span>
-            {#if isEditing}
-              <input type="text" bind:value={report.teamA.jerseyColor} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-black" />
-            {:else}
-              <span class="font-bold text-black">{report.teamA.jerseyColor}</span>
+        <!-- Background Ambient Glow -->
+        <div class="absolute -top-24 -left-24 w-72 h-72 bg-brand-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -right-24 w-72 h-72 bg-teal-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- Competition & Match Meta Header -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-brand-500/15 text-xs text-teal-300/80 relative z-10">
+          <div class="flex items-center space-x-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-brand-500/20 text-brand-300 font-mono font-bold text-[10px] border border-brand-400/30">
+              {report.competitionTitle}
+            </span>
+            <span class="px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 font-mono font-bold text-[10px]">
+              KATEGORI {report.ageCategory}
+            </span>
+            {#if dspA?.isLocked && dspB?.isLocked}
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px] border border-emerald-500/30">
+                ✓ DSP Kedua Tim Resmi Terkunci
+              </span>
             {/if}
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-slate-600 font-semibold">GK:</span>
-            {#if isEditing}
-              <input type="text" bind:value={report.teamA.gkJerseyColor} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-black" />
-            {:else}
-              <span class="font-bold text-black">{report.teamA.gkJerseyColor}</span>
-            {/if}
+          <div class="flex items-center space-x-3 text-[11px] font-mono">
+            <span>📍 {report.venue}</span>
+            <span>•</span>
+            <span>📅 {report.matchDate}</span>
           </div>
         </div>
 
-        <!-- Center Score Matrix Box (Like Excel layout) -->
-        <div class="col-span-2 bg-[#d9e1f2] border-r-2 border-slate-800 grid grid-cols-3 text-center items-center">
-          <div class="border-r border-slate-400 p-1 space-y-1">
-            <div class="text-[9px] font-bold text-slate-600">1st Half</div>
-            {#if isEditing}
-              <input type="number" min="0" bind:value={report.score1stA} on:input={handleAutoSave} class="w-10 text-center font-black text-base bg-white border border-slate-300 rounded" />
-            {:else}
-              <div class="text-lg font-black text-black">{report.score1stA}</div>
-            {/if}
-            <div class="text-[9px] font-bold text-slate-600 pt-1 border-t border-slate-300">2nd Half</div>
-            {#if isEditing}
-              <input type="number" min="0" bind:value={report.score2ndA} on:input={handleAutoSave} class="w-10 text-center font-black text-base bg-white border border-slate-300 rounded" />
-            {:else}
-              <div class="text-lg font-black text-black">{report.score2ndA}</div>
-            {/if}
+        <!-- Teams & Scoreboard Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-11 items-center gap-6 py-6 relative z-10">
+          
+          <!-- Team Home (Col 4) -->
+          <div class="md:col-span-4 flex flex-col md:flex-row items-center space-y-3 md:space-y-0 md:space-x-4 text-center md:text-left">
+            <img 
+              src={homeTeamLogo} 
+              alt={homeTeamName} 
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-brand-400 shadow-xl bg-navy-900"
+            />
+            <div class="space-y-1">
+              <span class="text-[10px] font-mono font-bold text-brand-400 uppercase tracking-widest">TUAN RUMAH</span>
+              <h2 class="text-xl sm:text-2xl font-black text-white font-heading leading-tight">{homeTeamName}</h2>
+              <div class="flex flex-wrap gap-1 justify-center md:justify-start pt-1">
+                <span class="px-2 py-0.5 rounded-md bg-navy-900 text-teal-200 text-[10px] font-semibold border border-brand-500/20">
+                  👕 {report.teamA.jerseyColor}
+                </span>
+                <span class="px-2 py-0.5 rounded-md bg-navy-900 text-amber-300 text-[10px] font-semibold border border-amber-500/20">
+                  🧤 GK: {report.teamA.gkJerseyColor}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div class="p-1 bg-white border-x border-slate-400 flex flex-col justify-center items-center h-full">
-            <div class="text-[8px] font-bold text-slate-500 uppercase">FULL TIME</div>
-            <div class="text-2xl font-black text-black my-1 font-mono">{fullTimeA} - {fullTimeB}</div>
-            <div class="text-[8px] font-black px-1.5 py-0.5 rounded bg-emerald-600 text-white">FT</div>
+          <!-- Score Center Display (Col 3) -->
+          <div class="md:col-span-3 flex flex-col items-center justify-center text-center space-y-2">
+            <div class="flex items-center space-x-3 bg-navy-900/90 px-6 py-3 rounded-2xl border border-brand-500/30 shadow-2xl">
+              <span class="font-mono text-4xl sm:text-5xl font-black text-brand-300 tracking-tight">{fullTimeA}</span>
+              <span class="text-xl font-mono text-teal-400/50">-</span>
+              <span class="font-mono text-4xl sm:text-5xl font-black text-teal-300 tracking-tight">{fullTimeB}</span>
+            </div>
+
+            <!-- Half Time Breakdown -->
+            <div class="flex items-center space-x-3 text-[11px] font-mono text-teal-300/70">
+              <span>Babak 1: <strong>{report.score1stA} - {report.score1stB}</strong></span>
+              <span>•</span>
+              <span>Babak 2: <strong>{report.score2ndA} - {report.score2ndB}</strong></span>
+            </div>
+
+            <span class="px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider {match?.status === 'FT' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : match?.status === 'LIVE' ? 'bg-rose-500 text-white animate-pulse shadow-md' : 'bg-brand-500/20 text-brand-300'}">
+              {match?.status === 'FT' ? '✓ FULL TIME (SELESAI)' : match?.status === 'LIVE' ? '🔴 LIVE (PERTANDINGAN BERJALAN)' : '📅 TERJADWAL'}
+            </span>
           </div>
 
-          <div class="border-l border-slate-400 p-1 space-y-1">
-            <div class="text-[9px] font-bold text-slate-600">1st Half</div>
-            {#if isEditing}
-              <input type="number" min="0" bind:value={report.score1stB} on:input={handleAutoSave} class="w-10 text-center font-black text-base bg-white border border-slate-300 rounded" />
-            {:else}
-              <div class="text-lg font-black text-black">{report.score1stB}</div>
-            {/if}
-            <div class="text-[9px] font-bold text-slate-600 pt-1 border-t border-slate-300">2nd Half</div>
-            {#if isEditing}
-              <input type="number" min="0" bind:value={report.score2ndB} on:input={handleAutoSave} class="w-10 text-center font-black text-base bg-white border border-slate-300 rounded" />
-            {:else}
-              <div class="text-lg font-black text-black">{report.score2ndB}</div>
-            {/if}
+          <!-- Team Away (Col 4) -->
+          <div class="md:col-span-4 flex flex-col-reverse md:flex-row items-center space-y-3 space-y-reverse md:space-y-0 md:space-x-4 text-center md:text-right justify-end">
+            <div class="space-y-1">
+              <span class="text-[10px] font-mono font-bold text-teal-400 uppercase tracking-widest">TIM TAMU</span>
+              <h2 class="text-xl sm:text-2xl font-black text-white font-heading leading-tight">{awayTeamName}</h2>
+              <div class="flex flex-wrap gap-1 justify-center md:justify-end pt-1">
+                <span class="px-2 py-0.5 rounded-md bg-navy-900 text-teal-200 text-[10px] font-semibold border border-teal-500/20">
+                  👕 {report.teamB.jerseyColor}
+                </span>
+                <span class="px-2 py-0.5 rounded-md bg-navy-900 text-teal-300 text-[10px] font-semibold border border-teal-500/20">
+                  🧤 GK: {report.teamB.gkJerseyColor}
+                </span>
+              </div>
+            </div>
+            <img 
+              src={awayTeamLogo} 
+              alt={awayTeamName} 
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-teal-400 shadow-xl bg-navy-900"
+            />
+          </div>
+
+        </div>
+
+        <!-- Officials & Time Outs Bar -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-brand-500/15 text-xs text-teal-200/70 relative z-10">
+          <div class="p-3 rounded-xl bg-navy-900/60 border border-brand-500/15 flex justify-between items-center">
+            <div>
+              <span class="text-[10px] text-teal-300/50 block uppercase">Ofisial {homeTeamName}</span>
+              <span class="font-bold text-white">Pelatih: {report.teamA.headCoach}</span> • <span>Manajer: {report.teamA.manager}</span>
+            </div>
+            <span class="font-mono text-[11px] text-brand-300">TO: {report.teamA.timeOut1stHalf} / {report.teamA.timeOut2ndHalf}</span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-navy-900/60 border border-teal-500/15 flex justify-between items-center">
+            <div>
+              <span class="text-[10px] text-teal-300/50 block uppercase">Ofisial {awayTeamName}</span>
+              <span class="font-bold text-white">Pelatih: {report.teamB.headCoach}</span> • <span>Manajer: {report.teamB.manager}</span>
+            </div>
+            <span class="font-mono text-[11px] text-teal-300">TO: {report.teamB.timeOut1stHalf} / {report.teamB.timeOut2ndHalf}</span>
           </div>
         </div>
 
-        <!-- Team B Jersey Info -->
-        <div class="col-span-5 p-2 space-y-1 bg-[#e2efda]/40">
-          <div class="flex justify-between items-center">
-            <span class="text-slate-600 font-semibold">Jersey Colour:</span>
+      </div>
+
+      <!-- MATCH OFFICIALS (WASIT & PENGAWAS) -->
+      <div class="p-4 rounded-2xl bg-navy-950/80 border border-brand-500/20 space-y-3">
+        <div class="flex items-center justify-between text-xs pb-2 border-b border-brand-500/15">
+          <span class="font-bold text-brand-300 uppercase tracking-wider flex items-center space-x-1.5">
+            <span>⚖️</span>
+            <span>Perangkat Pertandingan Resmi (Match Officials)</span>
+          </span>
+          <span class="text-teal-300/60 text-[11px]">Lisensi Asosiasi Futsal</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div class="p-2.5 rounded-xl bg-navy-900/80 border border-brand-500/15 space-y-1">
+            <span class="text-[10px] text-teal-300/60 font-semibold block">Wasit 1 (Referee)</span>
             {#if isEditing}
-              <input type="text" bind:value={report.teamB.jerseyColor} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-black" />
+              <input type="text" bind:value={report.referee1} on:input={handleAutoSave} class="w-full bg-navy-950 border border-brand-500/30 rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-brand-400" />
             {:else}
-              <span class="font-bold text-black">{report.teamB.jerseyColor}</span>
+              <span class="font-bold text-white">{report.referee1}</span>
             {/if}
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-slate-600 font-semibold">GK:</span>
+
+          <div class="p-2.5 rounded-xl bg-navy-900/80 border border-brand-500/15 space-y-1">
+            <span class="text-[10px] text-teal-300/60 font-semibold block">Wasit 2 (Second Referee)</span>
             {#if isEditing}
-              <input type="text" bind:value={report.teamB.gkJerseyColor} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-black" />
+              <input type="text" bind:value={report.referee2} on:input={handleAutoSave} class="w-full bg-navy-950 border border-brand-500/30 rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-brand-400" />
             {:else}
-              <span class="font-bold text-black">{report.teamB.gkJerseyColor}</span>
+              <span class="font-bold text-white">{report.referee2}</span>
+            {/if}
+          </div>
+
+          <div class="p-2.5 rounded-xl bg-navy-900/80 border border-brand-500/15 space-y-1">
+            <span class="text-[10px] text-teal-300/60 font-semibold block">Wasit 3 (Third Referee)</span>
+            {#if isEditing}
+              <input type="text" bind:value={report.referee3} on:input={handleAutoSave} class="w-full bg-navy-950 border border-brand-500/30 rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-brand-400" />
+            {:else}
+              <span class="font-bold text-white">{report.referee3}</span>
+            {/if}
+          </div>
+
+          <div class="p-2.5 rounded-xl bg-navy-900/80 border border-brand-500/15 space-y-1">
+            <span class="text-[10px] text-teal-300/60 font-semibold block">Pengawas (Commissioner)</span>
+            {#if isEditing}
+              <input type="text" bind:value={report.matchCommissioner} on:input={handleAutoSave} class="w-full bg-navy-950 border border-brand-500/30 rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-brand-400" />
+            {:else}
+              <span class="font-bold text-white">{report.matchCommissioner}</span>
             {/if}
           </div>
         </div>
       </div>
 
-      <!-- Accumulated Fouls Matrix (Team A & Team B) -->
-      <div class="grid grid-cols-2 border-b-2 border-slate-800 bg-white">
+      <!-- ACCUMULATED FOULS TRACKER (Illuminated Modern Beads) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         
-        <!-- Fouls Team A -->
-        <div class="border-r-2 border-slate-800 p-1.5 bg-[#f9fbf7]">
-          <div class="text-[9px] font-black text-slate-700 mb-1 uppercase tracking-wider flex justify-between">
-            <span>Accumulated Fouls - {report.teamA.teamName}:</span>
-            {#if isEditing}<span class="text-teal-700 font-normal italic">Klik nomor untuk catat pelanggaran</span>{/if}
+        <!-- Home Team Fouls -->
+        <div class="p-4 rounded-2xl bg-navy-950/80 border border-brand-500/20 space-y-3">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-bold text-white flex items-center space-x-1.5">
+              <span>⚠️</span>
+              <span>Akumulasi Foul: {homeTeamName}</span>
+            </span>
+            <span class="text-[11px] text-teal-300/60 font-mono">Max 5 per Babak (6th = 10m Penalty)</span>
           </div>
-          <div class="space-y-1">
-            <!-- 1st Half -->
-            <div class="flex items-center text-[9px]">
-              <span class="w-12 font-bold text-slate-600">1st Half:</span>
-              <div class="flex flex-1 border border-slate-400 bg-white">
-                {#each report.foulsA1 as checked, idx}
+
+          <div class="space-y-2 text-xs">
+            <!-- Babak 1 -->
+            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-brand-500/15">
+              <span class="font-mono text-teal-300/70 w-16">Babak 1:</span>
+              <div class="flex items-center space-x-1.5">
+                {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("A1", idx)}
-                    class="flex-1 text-center py-0.5 border-r border-slate-300 font-mono transition {checked ? 'bg-amber-300 font-black text-black shadow-inner' : 'text-slate-400 hover:bg-slate-100'}"
+                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsA1[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-brand-500/20 hover:border-brand-400'}"
+                    title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
-                <div class="w-12 bg-slate-200 text-center font-bold text-black py-0.5">{totalFoulsA1}</div>
               </div>
+              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-brand-500/20">
+                {totalFoulsA1} Foul
+              </span>
             </div>
-            <!-- 2nd Half -->
-            <div class="flex items-center text-[9px]">
-              <span class="w-12 font-bold text-slate-600">2nd Half:</span>
-              <div class="flex flex-1 border border-slate-400 bg-white">
-                {#each report.foulsA2 as checked, idx}
+
+            <!-- Babak 2 -->
+            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-brand-500/15">
+              <span class="font-mono text-teal-300/70 w-16">Babak 2:</span>
+              <div class="flex items-center space-x-1.5">
+                {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("A2", idx)}
-                    class="flex-1 text-center py-0.5 border-r border-slate-300 font-mono transition {checked ? 'bg-amber-300 font-black text-black shadow-inner' : 'text-slate-400 hover:bg-slate-100'}"
+                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsA2[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-brand-500/20 hover:border-brand-400'}"
+                    title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
-                <div class="w-12 bg-slate-200 text-center font-bold text-black py-0.5">{totalFoulsA2}</div>
               </div>
+              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-brand-500/20">
+                {totalFoulsA2} Foul
+              </span>
             </div>
           </div>
         </div>
 
-        <!-- Fouls Team B -->
-        <div class="p-1.5 bg-[#f9fbf7]">
-          <div class="text-[9px] font-black text-slate-700 mb-1 uppercase tracking-wider flex justify-between">
-            <span>Accumulated Fouls - {report.teamB.teamName}:</span>
-            {#if isEditing}<span class="text-teal-700 font-normal italic">Klik nomor untuk catat pelanggaran</span>{/if}
+        <!-- Away Team Fouls -->
+        <div class="p-4 rounded-2xl bg-navy-950/80 border border-teal-500/20 space-y-3">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-bold text-white flex items-center space-x-1.5">
+              <span>⚠️</span>
+              <span>Akumulasi Foul: {awayTeamName}</span>
+            </span>
+            <span class="text-[11px] text-teal-300/60 font-mono">Max 5 per Babak (6th = 10m Penalty)</span>
           </div>
-          <div class="space-y-1">
-            <!-- 1st Half -->
-            <div class="flex items-center text-[9px]">
-              <span class="w-12 font-bold text-slate-600">1st Half:</span>
-              <div class="flex flex-1 border border-slate-400 bg-white">
-                {#each report.foulsB1 as checked, idx}
+
+          <div class="space-y-2 text-xs">
+            <!-- Babak 1 -->
+            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-teal-500/15">
+              <span class="font-mono text-teal-300/70 w-16">Babak 1:</span>
+              <div class="flex items-center space-x-1.5">
+                {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("B1", idx)}
-                    class="flex-1 text-center py-0.5 border-r border-slate-300 font-mono transition {checked ? 'bg-amber-300 font-black text-black shadow-inner' : 'text-slate-400 hover:bg-slate-100'}"
+                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsB1[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-teal-500/20 hover:border-teal-400'}"
+                    title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
-                <div class="w-12 bg-slate-200 text-center font-bold text-black py-0.5">{totalFoulsB1}</div>
               </div>
+              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-teal-500/20">
+                {totalFoulsB1} Foul
+              </span>
             </div>
-            <!-- 2nd Half -->
-            <div class="flex items-center text-[9px]">
-              <span class="w-12 font-bold text-slate-600">2nd Half:</span>
-              <div class="flex flex-1 border border-slate-400 bg-white">
-                {#each report.foulsB2 as checked, idx}
+
+            <!-- Babak 2 -->
+            <div class="flex items-center justify-between p-2 rounded-xl bg-navy-900/70 border border-teal-500/15">
+              <span class="font-mono text-teal-300/70 w-16">Babak 2:</span>
+              <div class="flex items-center space-x-1.5">
+                {#each [0, 1, 2, 3, 4] as idx}
                   <button 
                     type="button"
                     on:click={() => toggleFoul("B2", idx)}
-                    class="flex-1 text-center py-0.5 border-r border-slate-300 font-mono transition {checked ? 'bg-amber-300 font-black text-black shadow-inner' : 'text-slate-400 hover:bg-slate-100'}"
+                    class="w-7 h-7 rounded-lg font-mono font-bold text-xs transition flex items-center justify-center {report.foulsB2[idx] ? 'bg-amber-400 text-navy-950 shadow-md shadow-amber-400/40 ring-2 ring-amber-300' : 'bg-navy-950 text-teal-300/40 border border-teal-500/20 hover:border-teal-400'}"
+                    title="Foul {idx + 1}"
                   >
                     {idx + 1}
                   </button>
                 {/each}
-                <div class="w-12 bg-slate-200 text-center font-bold text-black py-0.5">{totalFoulsB2}</div>
               </div>
+              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-navy-950 text-white border border-teal-500/20">
+                {totalFoulsB2} Foul
+              </span>
             </div>
           </div>
         </div>
+
       </div>
 
-      <!-- MAIN TWO-COLUMN PLAYER TABLES (Team A on Left, Team B on Right) -->
-      <div class="grid grid-cols-2 border-b-2 border-slate-800">
+      <!-- ================= MAIN ROSTERS SECTION: TEAM A VS TEAM B ================= -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
-        <!-- ================= TEAM A TABLE ================= -->
-        <div class="border-r-2 border-slate-800">
-          <table class="w-full border-collapse text-[10px]">
-            <thead>
-              <tr class="bg-[#e2efda] border-b-2 border-slate-800 font-extrabold text-slate-900 text-center">
-                <th class="border-r border-slate-400 p-1 w-7">Jsy No</th>
-                <th class="border-r border-slate-400 p-1 text-left">Name</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">P</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">S</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">N</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">A</th>
-                <th class="border-r border-slate-400 p-0.5 w-6 bg-[#fff2cc]">Y1</th>
-                <th class="border-r border-slate-400 p-0.5 w-6 bg-[#fff2cc]">Y2</th>
-                <th class="border-r border-slate-400 p-0.5 w-6 bg-[#fce4d6]">R</th>
-                <th colspan="10" class="p-0.5 bg-[#d9e1f2] border-slate-400">Goals</th>
-              </tr>
-              <tr class="bg-[#d9e1f2] border-b border-slate-400 text-[8px] text-center font-bold">
-                <td colspan="9" class="border-r border-slate-400"></td>
-                <td class="border-r border-slate-300 w-4">1</td>
-                <td class="border-r border-slate-300 w-4">2</td>
-                <td class="border-r border-slate-300 w-4">3</td>
-                <td class="border-r border-slate-300 w-4">4</td>
-                <td class="border-r border-slate-300 w-4">5</td>
-                <td class="border-r border-slate-300 w-4">6</td>
-                <td class="border-r border-slate-300 w-4">7</td>
-                <td class="border-r border-slate-300 w-4">8</td>
-                <td class="border-r border-slate-300 w-4">9</td>
-                <td class="w-4">10</td>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-300">
-              {#each report.teamA.players as p, i}
-                <tr class="hover:bg-slate-50 {i % 2 === 0 ? 'bg-white' : 'bg-[#fcfdfa]'}">
-                  <td class="border-r border-slate-300 text-center font-bold p-1 bg-slate-100">{p.jerseyNumber}</td>
-                  <td class="border-r border-slate-300 p-1 font-semibold uppercase truncate max-w-[110px]">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.fullName} on:input={handleAutoSave} class="w-full bg-transparent font-semibold uppercase focus:bg-white text-[10px]" />
-                    {:else}
-                      {p.fullName}
-                    {/if}
-                  </td>
-                  
-                  <!-- Status P S N A with quick clickable toggles -->
-                  <td on:click={() => togglePlayerStatus('teamA', i, 'P')} class="border-r border-slate-300 text-center font-black text-emerald-700 cursor-pointer hover:bg-emerald-100">{p.status === 'P' ? '✓' : ''}</td>
-                  <td on:click={() => togglePlayerStatus('teamA', i, 'S')} class="border-r border-slate-300 text-center font-black text-blue-700 cursor-pointer hover:bg-blue-100">{p.status === 'S' ? '✓' : ''}</td>
-                  <td on:click={() => togglePlayerStatus('teamA', i, 'N')} class="border-r border-slate-300 text-center text-slate-400 cursor-pointer hover:bg-slate-200">{p.status === 'N' ? '✓' : ''}</td>
-                  <td on:click={() => togglePlayerStatus('teamA', i, 'A')} class="border-r border-slate-300 text-center text-slate-400 cursor-pointer hover:bg-slate-200">{p.status === 'A' ? '✓' : ''}</td>
+        <!-- TEAM A ROSTER BOARD -->
+        <div class="glass-panel p-5 rounded-3xl border border-brand-500/30 space-y-4 shadow-xl">
+          <div class="flex justify-between items-center pb-2 border-b border-brand-500/15">
+            <div class="flex items-center space-x-2">
+              <img src={homeTeamLogo} alt={homeTeamName} class="w-8 h-8 rounded-xl object-cover border border-brand-400 bg-navy-900" />
+              <div>
+                <h3 class="text-sm font-bold text-white font-heading">{homeTeamName}</h3>
+                <span class="text-[10px] text-brand-300 font-mono">DSP Terverifikasi ({report.teamA.players.length} Pemain)</span>
+              </div>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/20 text-brand-300 border border-brand-400/30">
+              Tuan Rumah (Home)
+            </span>
+          </div>
 
-                  <!-- Yellow & Red Inputs -->
-                  <td class="border-r border-slate-300 text-center font-mono font-bold {p.yellowCard1Minute ? 'bg-amber-300 text-black' : ''}">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.yellowCard1Minute} on:input={handleAutoSave} placeholder="-" class="w-full text-center bg-transparent font-mono text-[9px]" />
-                    {:else}
-                      {p.yellowCard1Minute || ''}
-                    {/if}
-                  </td>
-                  <td class="border-r border-slate-300 text-center font-mono font-bold {p.yellowCard2Minute ? 'bg-amber-300 text-black' : ''}">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.yellowCard2Minute} on:input={handleAutoSave} placeholder="-" class="w-full text-center bg-transparent font-mono text-[9px]" />
-                    {:else}
-                      {p.yellowCard2Minute || ''}
-                    {/if}
-                  </td>
-                  <td class="border-r border-slate-300 text-center font-mono font-bold {p.redCardMinute ? 'bg-rose-500 text-white' : ''}">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.redCardMinute} on:input={handleAutoSave} placeholder="-" class="w-full text-center bg-transparent font-mono text-[9px] text-white" />
-                    {:else}
-                      {p.redCardMinute || ''}
-                    {/if}
-                  </td>
+          <!-- Player List Table -->
+          <div class="overflow-x-auto rounded-2xl border border-brand-500/20">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-navy-950 text-brand-300 uppercase tracking-wider font-bold text-[10px] border-b border-brand-500/20">
+                <tr>
+                  <th class="py-2 px-2.5 text-center w-10">No</th>
+                  <th class="py-2 px-2.5">Nama Atlet</th>
+                  <th class="py-2 px-2 text-center w-16">Peran</th>
+                  <th class="py-2 px-2 text-center w-20">Status</th>
+                  <th class="py-2 px-2 text-center w-20">Kartu</th>
+                  <th class="py-2 px-2 text-center w-20">Gol</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-brand-500/10">
+                {#each report.teamA.players as p, idx}
+                  {@const goalList = p.goals.filter(Boolean)}
+                  <tr class="hover:bg-brand-500/5 transition {p.status === 'P' ? 'bg-brand-500/10' : ''}">
+                    <td class="py-2 px-2.5 text-center font-mono font-bold text-brand-300">
+                      #{p.jerseyNumber}
+                    </td>
 
-                  <!-- Goals 1-10 -->
-                  {#each p.goals as g, gi}
-                    <td class="border-r border-slate-300 text-center font-mono font-bold {g ? 'bg-emerald-200 text-black' : ''}">
+                    <td class="py-2 px-2.5">
+                      <div class="font-bold text-white text-xs flex items-center space-x-1.5">
+                        <span class="truncate max-w-[130px]">{p.fullName}</span>
+                        {#if p.isCaptain}
+                          <span class="px-1 rounded bg-amber-400 text-navy-950 font-black text-[9px]">© C</span>
+                        {/if}
+                        {#if p.isGk || p.position === "GK"}
+                          <span class="px-1 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
+                        {/if}
+                      </div>
+                      <span class="text-[10px] text-teal-300/50 font-mono">{p.position || 'FLANK'}</span>
+                    </td>
+
+                    <!-- Peran / Tag -->
+                    <td class="py-2 px-2 text-center">
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {p.status === 'P' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-300'}">
+                        {p.status === 'P' ? 'Inti (P)' : 'Cad (S)'}
+                      </span>
+                    </td>
+
+                    <!-- Status Field Clicker -->
+                    <td class="py-2 px-2 text-center">
                       {#if isEditing}
-                        <input type="text" bind:value={p.goals[gi]} on:input={handleAutoSave} class="w-full text-center bg-transparent font-mono text-[8px]" />
+                        <div class="inline-flex rounded-lg bg-navy-900 p-0.5 border border-brand-500/20 text-[9px] font-bold">
+                          <button type="button" on:click={() => togglePlayerStatus('teamA', idx, 'P')} class="px-1.5 py-0.5 rounded {p.status === 'P' ? 'bg-emerald-500 text-navy-950 font-black' : 'text-teal-300/60'}">P</button>
+                          <button type="button" on:click={() => togglePlayerStatus('teamA', idx, 'S')} class="px-1.5 py-0.5 rounded {p.status === 'S' ? 'bg-blue-500 text-white font-bold' : 'text-teal-300/60'}">S</button>
+                        </div>
                       {:else}
-                        {g || ''}
+                        <span class="font-mono font-bold text-white">{p.status}</span>
                       {/if}
                     </td>
-                  {/each}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
 
-        <!-- ================= TEAM B TABLE ================= -->
-        <div>
-          <table class="w-full border-collapse text-[10px]">
-            <thead>
-              <tr class="bg-[#e2efda] border-b-2 border-slate-800 font-extrabold text-slate-900 text-center">
-                <th class="border-r border-slate-400 p-1 w-7">Jsy No</th>
-                <th class="border-r border-slate-400 p-1 text-left">Name</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">P</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">S</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">N</th>
-                <th class="border-r border-slate-400 p-0.5 w-5 bg-[#c6e0b4]">A</th>
-                <th class="border-r border-slate-400 p-0.5 w-6 bg-[#fff2cc]">Y1</th>
-                <th class="border-r border-slate-400 p-0.5 w-6 bg-[#fff2cc]">Y2</th>
-                <th class="border-r border-slate-400 p-0.5 w-6 bg-[#fce4d6]">R</th>
-                <th colspan="10" class="p-0.5 bg-[#d9e1f2] border-slate-400">Goals</th>
-              </tr>
-              <tr class="bg-[#d9e1f2] border-b border-slate-400 text-[8px] text-center font-bold">
-                <td colspan="9" class="border-r border-slate-400"></td>
-                <td class="border-r border-slate-300 w-4">1</td>
-                <td class="border-r border-slate-300 w-4">2</td>
-                <td class="border-r border-slate-300 w-4">3</td>
-                <td class="border-r border-slate-300 w-4">4</td>
-                <td class="border-r border-slate-300 w-4">5</td>
-                <td class="border-r border-slate-300 w-4">6</td>
-                <td class="border-r border-slate-300 w-4">7</td>
-                <td class="border-r border-slate-300 w-4">8</td>
-                <td class="border-r border-slate-300 w-4">9</td>
-                <td class="w-4">10</td>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-300">
-              {#each report.teamB.players as p, i}
-                <tr class="hover:bg-slate-50 {i % 2 === 0 ? 'bg-white' : 'bg-[#fcfdfa]'}">
-                  <td class="border-r border-slate-300 text-center font-bold p-1 bg-slate-100">{p.jerseyNumber}</td>
-                  <td class="border-r border-slate-300 p-1 font-semibold uppercase truncate max-w-[110px]">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.fullName} on:input={handleAutoSave} class="w-full bg-transparent font-semibold uppercase focus:bg-white text-[10px]" />
-                    {:else}
-                      {p.fullName}
-                    {/if}
-                  </td>
-                  
-                  <!-- Status P S N A with quick clickable toggles -->
-                  <td on:click={() => togglePlayerStatus('teamB', i, 'P')} class="border-r border-slate-300 text-center font-black text-emerald-700 cursor-pointer hover:bg-emerald-100">{p.status === 'P' ? '✓' : ''}</td>
-                  <td on:click={() => togglePlayerStatus('teamB', i, 'S')} class="border-r border-slate-300 text-center font-black text-blue-700 cursor-pointer hover:bg-blue-100">{p.status === 'S' ? '✓' : ''}</td>
-                  <td on:click={() => togglePlayerStatus('teamB', i, 'N')} class="border-r border-slate-300 text-center text-slate-400 cursor-pointer hover:bg-slate-200">{p.status === 'N' ? '✓' : ''}</td>
-                  <td on:click={() => togglePlayerStatus('teamB', i, 'A')} class="border-r border-slate-300 text-center text-slate-400 cursor-pointer hover:bg-slate-200">{p.status === 'A' ? '✓' : ''}</td>
+                    <!-- Kartu Kuning & Merah -->
+                    <td class="py-2 px-2 text-center">
+                      <div class="flex items-center justify-center space-x-1">
+                        {#if p.yellowCard1Minute}
+                          <span class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px]" title="Kartu Kuning">
+                            🟨 {p.yellowCard1Minute}'
+                          </span>
+                        {/if}
+                        {#if p.redCardMinute}
+                          <span class="px-1 py-0.2 rounded bg-rose-600 text-white font-bold font-mono text-[9px]" title="Kartu Merah">
+                            🟥 {p.redCardMinute}'
+                          </span>
+                        {/if}
+                        {#if !p.yellowCard1Minute && !p.redCardMinute}
+                          <span class="text-teal-300/30">-</span>
+                        {/if}
+                      </div>
+                    </td>
 
-                  <!-- Yellow & Red Inputs -->
-                  <td class="border-r border-slate-300 text-center font-mono font-bold {p.yellowCard1Minute ? 'bg-amber-300 text-black' : ''}">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.yellowCard1Minute} on:input={handleAutoSave} placeholder="-" class="w-full text-center bg-transparent font-mono text-[9px]" />
-                    {:else}
-                      {p.yellowCard1Minute || ''}
-                    {/if}
-                  </td>
-                  <td class="border-r border-slate-300 text-center font-mono font-bold {p.yellowCard2Minute ? 'bg-amber-300 text-black' : ''}">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.yellowCard2Minute} on:input={handleAutoSave} placeholder="-" class="w-full text-center bg-transparent font-mono text-[9px]" />
-                    {:else}
-                      {p.yellowCard2Minute || ''}
-                    {/if}
-                  </td>
-                  <td class="border-r border-slate-300 text-center font-mono font-bold {p.redCardMinute ? 'bg-rose-500 text-white' : ''}">
-                    {#if isEditing}
-                      <input type="text" bind:value={p.redCardMinute} on:input={handleAutoSave} placeholder="-" class="w-full text-center bg-transparent font-mono text-[9px] text-white" />
-                    {:else}
-                      {p.redCardMinute || ''}
-                    {/if}
-                  </td>
-
-                  <!-- Goals 1-10 -->
-                  {#each p.goals as g, gi}
-                    <td class="border-r border-slate-300 text-center font-mono font-bold {g ? 'bg-emerald-200 text-black' : ''}">
-                      {#if isEditing}
-                        <input type="text" bind:value={p.goals[gi]} on:input={handleAutoSave} class="w-full text-center bg-transparent font-mono text-[8px]" />
+                    <!-- Gol -->
+                    <td class="py-2 px-2 text-center">
+                      {#if goalList.length > 0}
+                        <div class="flex flex-wrap gap-1 justify-center">
+                          {#each goalList as g}
+                            <span class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold font-mono text-[9px] border border-emerald-500/30">
+                              ⚽ {g}'
+                            </span>
+                          {/each}
+                        </div>
                       {:else}
-                        {g || ''}
+                        <span class="text-teal-300/30">-</span>
                       {/if}
                     </td>
-                  {/each}
+
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TEAM B ROSTER BOARD -->
+        <div class="glass-panel p-5 rounded-3xl border border-teal-500/30 space-y-4 shadow-xl">
+          <div class="flex justify-between items-center pb-2 border-b border-teal-500/15">
+            <div class="flex items-center space-x-2">
+              <img src={awayTeamLogo} alt={awayTeamName} class="w-8 h-8 rounded-xl object-cover border border-teal-400 bg-navy-900" />
+              <div>
+                <h3 class="text-sm font-bold text-white font-heading">{awayTeamName}</h3>
+                <span class="text-[10px] text-teal-300 font-mono">DSP Terverifikasi ({report.teamB.players.length} Pemain)</span>
+              </div>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-400/30">
+              Tim Tamu (Away)
+            </span>
+          </div>
+
+          <!-- Player List Table -->
+          <div class="overflow-x-auto rounded-2xl border border-teal-500/20">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-navy-950 text-teal-300 uppercase tracking-wider font-bold text-[10px] border-b border-teal-500/20">
+                <tr>
+                  <th class="py-2 px-2.5 text-center w-10">No</th>
+                  <th class="py-2 px-2.5">Nama Atlet</th>
+                  <th class="py-2 px-2 text-center w-16">Peran</th>
+                  <th class="py-2 px-2 text-center w-20">Status</th>
+                  <th class="py-2 px-2 text-center w-20">Kartu</th>
+                  <th class="py-2 px-2 text-center w-20">Gol</th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
+              </thead>
+              <tbody class="divide-y divide-teal-500/10">
+                {#each report.teamB.players as p, idx}
+                  {@const goalList = p.goals.filter(Boolean)}
+                  <tr class="hover:bg-teal-500/5 transition {p.status === 'P' ? 'bg-teal-500/10' : ''}">
+                    <td class="py-2 px-2.5 text-center font-mono font-bold text-teal-300">
+                      #{p.jerseyNumber}
+                    </td>
+
+                    <td class="py-2 px-2.5">
+                      <div class="font-bold text-white text-xs flex items-center space-x-1.5">
+                        <span class="truncate max-w-[130px]">{p.fullName}</span>
+                        {#if p.isCaptain}
+                          <span class="px-1 rounded bg-amber-400 text-navy-950 font-black text-[9px]">© C</span>
+                        {/if}
+                        {#if p.isGk || p.position === "GK"}
+                          <span class="px-1 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
+                        {/if}
+                      </div>
+                      <span class="text-[10px] text-teal-300/50 font-mono">{p.position || 'FLANK'}</span>
+                    </td>
+
+                    <!-- Peran / Tag -->
+                    <td class="py-2 px-2 text-center">
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {p.status === 'P' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-300'}">
+                        {p.status === 'P' ? 'Inti (P)' : 'Cad (S)'}
+                      </span>
+                    </td>
+
+                    <!-- Status Field Clicker -->
+                    <td class="py-2 px-2 text-center">
+                      {#if isEditing}
+                        <div class="inline-flex rounded-lg bg-navy-900 p-0.5 border border-teal-500/20 text-[9px] font-bold">
+                          <button type="button" on:click={() => togglePlayerStatus('teamB', idx, 'P')} class="px-1.5 py-0.5 rounded {p.status === 'P' ? 'bg-emerald-500 text-navy-950 font-black' : 'text-teal-300/60'}">P</button>
+                          <button type="button" on:click={() => togglePlayerStatus('teamB', idx, 'S')} class="px-1.5 py-0.5 rounded {p.status === 'S' ? 'bg-blue-500 text-white font-bold' : 'text-teal-300/60'}">S</button>
+                        </div>
+                      {:else}
+                        <span class="font-mono font-bold text-white">{p.status}</span>
+                      {/if}
+                    </td>
+
+                    <!-- Kartu Kuning & Merah -->
+                    <td class="py-2 px-2 text-center">
+                      <div class="flex items-center justify-center space-x-1">
+                        {#if p.yellowCard1Minute}
+                          <span class="px-1 py-0.2 rounded bg-amber-400 text-navy-950 font-bold font-mono text-[9px]" title="Kartu Kuning">
+                            🟨 {p.yellowCard1Minute}'
+                          </span>
+                        {/if}
+                        {#if p.redCardMinute}
+                          <span class="px-1 py-0.2 rounded bg-rose-600 text-white font-bold font-mono text-[9px]" title="Kartu Merah">
+                            🟥 {p.redCardMinute}'
+                          </span>
+                        {/if}
+                        {#if !p.yellowCard1Minute && !p.redCardMinute}
+                          <span class="text-teal-300/30">-</span>
+                        {/if}
+                      </div>
+                    </td>
+
+                    <!-- Gol -->
+                    <td class="py-2 px-2 text-center">
+                      {#if goalList.length > 0}
+                        <div class="flex flex-wrap gap-1 justify-center">
+                          {#each goalList as g}
+                            <span class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold font-mono text-[9px] border border-emerald-500/30">
+                              ⚽ {g}'
+                            </span>
+                          {/each}
+                        </div>
+                      {:else}
+                        <span class="text-teal-300/30">-</span>
+                      {/if}
+                    </td>
+
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         </div>
+
       </div>
 
-      <!-- Team Officials & Time Out Row -->
-      <div class="grid grid-cols-2 border-b-2 border-slate-800 bg-[#e2efda]/40 text-xs font-semibold">
-        <!-- Team A Officials -->
-        <div class="border-r-2 border-slate-800 p-2.5 space-y-1">
-          <div class="flex justify-between items-center">
-            <span>Head Coach: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamA.headCoach} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] uppercase font-bold" />
-              {:else}
-                <strong class="text-black uppercase">{report.teamA.headCoach}</strong>
-              {/if}
-            </span>
-            <span>Manager: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamA.manager} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] uppercase font-bold" />
-              {:else}
-                <strong class="text-black uppercase">{report.teamA.manager}</strong>
-              {/if}
-            </span>
+      <!-- FOOTER LEGAL VERIFICATION BADGE -->
+      <div class="p-5 rounded-2xl bg-gradient-to-r from-navy-950 via-navy-900 to-navy-950 border border-brand-500/20 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center text-lg font-bold">
+            ✓
           </div>
-          <div class="flex justify-between items-center text-[10px] text-slate-600 pt-1 border-t border-slate-300">
-            <span>Time Out 1st: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamA.timeOut1stHalf} on:input={handleAutoSave} placeholder="11'" class="w-12 text-center bg-white border border-slate-300 rounded px-1 font-mono text-[10px]" />
-              {:else}
-                <strong class="text-black font-mono">{report.teamA.timeOut1stHalf || '-'}</strong>
-              {/if}
-            </span>
-            <span>Time Out 2nd: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamA.timeOut2ndHalf} on:input={handleAutoSave} placeholder="32'" class="w-12 text-center bg-white border border-slate-300 rounded px-1 font-mono text-[10px]" />
-              {:else}
-                <strong class="text-black font-mono">{report.teamA.timeOut2ndHalf || '-'}</strong>
-              {/if}
-            </span>
+          <div>
+            <div class="font-bold text-white">Berita Acara Pertandingan Resmi Terkoneksi DSP</div>
+            <p class="text-teal-300/60 text-[11px]">Seluruh data pemain, nomor punggung, ofisial tim, dan kartu telah diverifikasi asosiasi.</p>
           </div>
         </div>
 
-        <!-- Team B Officials -->
-        <div class="p-2.5 space-y-1">
-          <div class="flex justify-between items-center">
-            <span>Head Coach: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamB.headCoach} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] uppercase font-bold" />
-              {:else}
-                <strong class="text-black uppercase">{report.teamB.headCoach}</strong>
-              {/if}
-            </span>
-            <span>Manager: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamB.manager} on:input={handleAutoSave} class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10px] uppercase font-bold" />
-              {:else}
-                <strong class="text-black uppercase">{report.teamB.manager}</strong>
-              {/if}
-            </span>
-          </div>
-          <div class="flex justify-between items-center text-[10px] text-slate-600 pt-1 border-t border-slate-300">
-            <span>Time Out 1st: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamB.timeOut1stHalf} on:input={handleAutoSave} placeholder="18'" class="w-12 text-center bg-white border border-slate-300 rounded px-1 font-mono text-[10px]" />
-              {:else}
-                <strong class="text-black font-mono">{report.teamB.timeOut1stHalf || '-'}</strong>
-              {/if}
-            </span>
-            <span>Time Out 2nd: 
-              {#if isEditing}
-                <input type="text" bind:value={report.teamB.timeOut2ndHalf} on:input={handleAutoSave} placeholder="36'" class="w-12 text-center bg-white border border-slate-300 rounded px-1 font-mono text-[10px]" />
-              {:else}
-                <strong class="text-black font-mono">{report.teamB.timeOut2ndHalf || '-'}</strong>
-              {/if}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Signatures & Verification Row (Wasit 1, Wasit 2, Wasit 3, Pengawas) -->
-      <div class="grid grid-cols-4 bg-white p-3 text-center text-[10px] font-bold text-slate-700">
-        <div class="space-y-6">
-          <div>Wasit 1 (Referee)</div>
-          <div class="border-b border-slate-400 mx-4"></div>
-          <div class="font-extrabold text-black uppercase">({report.referee1})</div>
-        </div>
-        <div class="space-y-6">
-          <div>Wasit 2 (2nd Referee)</div>
-          <div class="border-b border-slate-400 mx-4"></div>
-          <div class="font-extrabold text-black uppercase">({report.referee2})</div>
-        </div>
-        <div class="space-y-6">
-          <div>Wasit 3 / Timekeeper</div>
-          <div class="border-b border-slate-400 mx-4"></div>
-          <div class="font-extrabold text-black uppercase">({report.referee3})</div>
-        </div>
-        <div class="space-y-6">
-          <div>Pengawas Pertandingan (Match Comm)</div>
-          <div class="border-b border-slate-400 mx-4"></div>
-          <div class="font-extrabold text-black uppercase">({report.matchCommissioner || 'ASOSIASI AAFI'})</div>
+        <div class="text-right font-mono text-[11px] text-teal-300/80">
+          <span>Status: <strong>{report.status}</strong></span> • <span>Diperbarui: {new Date().toLocaleDateString('id-ID')}</span>
         </div>
       </div>
 
     </div>
+  {/if}
+
+
+  <!-- ================= MODE 2: FORMULIR CETAK RESMI A4 (PRINT PREVIEW) ================= -->
+  <div class="{viewMode === 'PRINT_PREVIEW' ? 'block' : 'hidden print:block'} bg-white text-black p-6 rounded-2xl shadow-xl border border-slate-300 font-sans text-xs leading-tight print:p-0 print:border-none print:shadow-none">
+    
+    <!-- Print Header -->
+    <div class="border-b-2 border-black pb-2 mb-3 text-center space-y-0.5">
+      <h1 class="text-base font-black tracking-wider uppercase">LEMBAR BERITA ACARA & DAFTAR SUSUNAN PEMAIN (DSP)</h1>
+      <h2 class="text-sm font-bold uppercase">{report.competitionTitle} - KATEGORI {report.ageCategory}</h2>
+      <p class="text-[10px] text-slate-700 font-mono">Tempat: {report.venue} • Tanggal Kick-off: {report.matchDate}</p>
+    </div>
+
+    <!-- Match Header Box -->
+    <div class="border-2 border-black mb-3">
+      <!-- Referees -->
+      <div class="grid grid-cols-4 bg-slate-100 border-b border-black text-center font-bold text-[10px] py-1">
+        <div>Wasit 1: {report.referee1}</div>
+        <div>Wasit 2: {report.referee2}</div>
+        <div>Wasit 3: {report.referee3}</div>
+        <div>Timekeeper: {report.timeKeeper}</div>
+      </div>
+
+      <!-- Teams & Score Header -->
+      <div class="grid grid-cols-12 text-center font-black border-b border-black">
+        <div class="col-span-5 p-2 bg-slate-200 text-sm uppercase">{homeTeamName} (HOME)</div>
+        <div class="col-span-2 p-2 bg-black text-white text-base font-mono">{fullTimeA} - {fullTimeB}</div>
+        <div class="col-span-5 p-2 bg-slate-200 text-sm uppercase">{awayTeamName} (AWAY)</div>
+      </div>
+
+      <!-- Details Row -->
+      <div class="grid grid-cols-12 text-[10px] border-b border-black">
+        <div class="col-span-5 p-1.5 border-r border-black space-y-0.5">
+          <div>Jersey: <strong>{report.teamA.jerseyColor}</strong> | GK: <strong>{report.teamA.gkJerseyColor}</strong></div>
+          <div>Pelatih: <strong>{report.teamA.headCoach}</strong> | Manajer: <strong>{report.teamA.manager}</strong></div>
+        </div>
+        <div class="col-span-2 p-1.5 text-center font-mono border-r border-black text-[9px] flex flex-col justify-center">
+          <div>HT: {report.score1stA} - {report.score1stB}</div>
+          <div>FT: {fullTimeA} - {fullTimeB}</div>
+        </div>
+        <div class="col-span-5 p-1.5 space-y-0.5">
+          <div>Jersey: <strong>{report.teamB.jerseyColor}</strong> | GK: <strong>{report.teamB.gkJerseyColor}</strong></div>
+          <div>Pelatih: <strong>{report.teamB.headCoach}</strong> | Manajer: <strong>{report.teamB.manager}</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Two Columns Rosters -->
+    <div class="grid grid-cols-2 gap-2 border-2 border-black">
+      
+      <!-- Team A Print Table -->
+      <div class="border-r border-black">
+        <table class="w-full text-left text-[9px] border-collapse">
+          <thead>
+            <tr class="bg-slate-200 border-b border-black text-center font-bold">
+              <th class="p-1 w-6 border-r border-black">No</th>
+              <th class="p-1 border-r border-black text-left">Nama Pemain</th>
+              <th class="p-1 w-6 border-r border-black">Pos</th>
+              <th class="p-1 w-6 border-r border-black">P/S</th>
+              <th class="p-1 w-8 border-r border-black">Kartu</th>
+              <th class="p-1 w-10">Gol</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-300">
+            {#each report.teamA.players as p}
+              <tr>
+                <td class="p-1 text-center font-mono font-bold border-r border-black">{p.jerseyNumber}</td>
+                <td class="p-1 font-semibold border-r border-black uppercase truncate max-w-[120px]">
+                  {p.fullName} {p.isCaptain ? '(C)' : ''} {p.isGk ? '(GK)' : ''}
+                </td>
+                <td class="p-1 text-center border-r border-black font-mono">{p.position || '-'}</td>
+                <td class="p-1 text-center font-bold border-r border-black">{p.status}</td>
+                <td class="p-1 text-center font-mono border-r border-black">
+                  {p.yellowCard1Minute ? 'Y:' + p.yellowCard1Minute + "'" : ''} {p.redCardMinute ? 'R:' + p.redCardMinute + "'" : ''}
+                </td>
+                <td class="p-1 text-center font-mono font-bold">{p.goals.filter(Boolean).join(", ") || '-'}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Team B Print Table -->
+      <div>
+        <table class="w-full text-left text-[9px] border-collapse">
+          <thead>
+            <tr class="bg-slate-200 border-b border-black text-center font-bold">
+              <th class="p-1 w-6 border-r border-black">No</th>
+              <th class="p-1 border-r border-black text-left">Nama Pemain</th>
+              <th class="p-1 w-6 border-r border-black">Pos</th>
+              <th class="p-1 w-6 border-r border-black">P/S</th>
+              <th class="p-1 w-8 border-r border-black">Kartu</th>
+              <th class="p-1 w-10">Gol</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-300">
+            {#each report.teamB.players as p}
+              <tr>
+                <td class="p-1 text-center font-mono font-bold border-r border-black">{p.jerseyNumber}</td>
+                <td class="p-1 font-semibold border-r border-black uppercase truncate max-w-[120px]">
+                  {p.fullName} {p.isCaptain ? '(C)' : ''} {p.isGk ? '(GK)' : ''}
+                </td>
+                <td class="p-1 text-center border-r border-black font-mono">{p.position || '-'}</td>
+                <td class="p-1 text-center font-bold border-r border-black">{p.status}</td>
+                <td class="p-1 text-center font-mono border-r border-black">
+                  {p.yellowCard1Minute ? 'Y:' + p.yellowCard1Minute + "'" : ''} {p.redCardMinute ? 'R:' + p.redCardMinute + "'" : ''}
+                </td>
+                <td class="p-1 text-center font-mono font-bold">{p.goals.filter(Boolean).join(", ") || '-'}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+
+    <!-- Signatures Box -->
+    <div class="grid grid-cols-4 gap-4 mt-6 text-center text-[10px] font-bold">
+      <div class="space-y-8">
+        <div>Wasit 1 (Referee)</div>
+        <div class="border-b border-black mx-4"></div>
+        <div class="uppercase font-bold">({report.referee1})</div>
+      </div>
+      <div class="space-y-8">
+        <div>Wasit 2 (2nd Referee)</div>
+        <div class="border-b border-black mx-4"></div>
+        <div class="uppercase font-bold">({report.referee2})</div>
+      </div>
+      <div class="space-y-8">
+        <div>Ofisial {homeTeamName}</div>
+        <div class="border-b border-black mx-4"></div>
+        <div class="uppercase font-bold">({report.teamA.headCoach})</div>
+      </div>
+      <div class="space-y-8">
+        <div>Pengawas Pertandingan</div>
+        <div class="border-b border-black mx-4"></div>
+        <div class="uppercase font-bold">({report.matchCommissioner})</div>
+      </div>
+    </div>
 
   </div>
+
 </div>
