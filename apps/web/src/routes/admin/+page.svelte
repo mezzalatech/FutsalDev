@@ -189,40 +189,40 @@
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-      <a href="/admin/kompetisi" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
-        <span class="text-xl block">🏆</span>
-        <span class="text-xs font-bold text-white block">Seleksi Tim Peserta</span>
-        <span class="text-[10px] text-teal-300/60 block">Pilih dari Master</span>
-      </a>
-
       <a href="/admin/pertandingan" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
         <span class="text-xl block">⏱️</span>
         <span class="text-xs font-bold text-white block">Operator Wasit Meja</span>
-        <span class="text-[10px] text-teal-300/60 block">Timer & Buzzer</span>
+        <span class="text-[10px] text-teal-300/60 block">Live Skor & Timer</span>
+      </a>
+
+      <a href="/admin/statistik" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
+        <span class="text-xl block">📈</span>
+        <span class="text-xs font-bold text-white block">Statistik Terpadu</span>
+        <span class="text-[10px] text-teal-300/60 block">Klasemen, Top Skor & Kartu</span>
+      </a>
+
+      <a href="/manager" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
+        <span class="text-xl block">📱</span>
+        <span class="text-xs font-bold text-white block">Portal DSP Mobile</span>
+        <span class="text-[10px] text-cyan-300 block">Input Lineup Touch</span>
+      </a>
+
+      <a href="/admin/users" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
+        <span class="text-xl block">👥</span>
+        <span class="text-xs font-bold text-white block">User & Hak Akses</span>
+        <span class="text-[10px] text-brand-300 block">RBAC Multi-Level</span>
       </a>
 
       <a href="/admin/reports" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
         <span class="text-xl block">📄</span>
-        <span class="text-xs font-bold text-white block">Berita Acara Excel</span>
-        <span class="text-[10px] text-teal-300/60 block">Cetak Lembar A4</span>
+        <span class="text-xs font-bold text-white block">Berita Acara & DSP</span>
+        <span class="text-[10px] text-teal-300/60 block">Cetak Dokumen Resmi</span>
       </a>
 
       <a href="/admin/pemain" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
         <span class="text-xl block">🔍</span>
-        <span class="text-xs font-bold text-white block">Verifikasi Usia Atlet</span>
-        <span class="text-[10px] text-amber-300 block">{pendingPlayers.length} Menunggu</span>
-      </a>
-
-      <a href="/klasemen" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
-        <span class="text-xl block">📊</span>
-        <span class="text-xs font-bold text-white block">Klasemen Multi-Sistem</span>
-        <span class="text-[10px] text-teal-300/60 block">Liga 1 Putaran / H-A</span>
-      </a>
-
-      <a href="/admin/berita" class="p-3 rounded-2xl bg-navy-950/70 border border-brand-500/15 hover:border-brand-400 hover:bg-brand-500/10 transition text-center space-y-1 block">
-        <span class="text-xl block">✍️</span>
-        <span class="text-xs font-bold text-white block">Posting Berita Liga</span>
-        <span class="text-[10px] text-teal-300/60 block">CMS & Publikasi</span>
+        <span class="text-xs font-bold text-white block">Verifikasi Atlet</span>
+        <span class="text-[10px] text-amber-300 block">{pendingPlayers.length} Butuh Review</span>
       </a>
     </div>
   </div>

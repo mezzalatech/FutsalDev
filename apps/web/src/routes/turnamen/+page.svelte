@@ -2,7 +2,7 @@
   import TournamentBracket from "$lib/components/TournamentBracket.svelte";
   import StandingsTable from "$lib/components/StandingsTable.svelte";
   import GroupDrawSimulator from "$lib/components/GroupDrawSimulator.svelte";
-  import { standingsStore } from "$lib/stores/futsal";
+  import { standingsStore, matchesStore } from "$lib/stores/futsal";
 
   export let data: any = undefined;
   export let params: any = undefined;
@@ -52,7 +52,7 @@
   <!-- Main Content -->
   {#if selectedFormat === "KNOCKOUT"}
     <div class="space-y-6">
-      <TournamentBracket title="AAFI Grand Champions Cup 2026 - Babak Eliminasi Nasional" />
+      <TournamentBracket matches={$matchesStore} title="AAFI Grand Champions Cup 2026 - Babak Eliminasi Nasional" />
     </div>
   {:else}
     <div class="space-y-6">

@@ -57,15 +57,23 @@
     
     if (comp.format === "KNOCKOUT") {
       return [
-        "Babak 32 Besar",
+        "Babak Play-off (Pra-Eliminasi)",
         "Babak 16 Besar",
+        "Babak 16 Besar - Leg 1 (Home)",
+        "Babak 16 Besar - Leg 2 (Away)",
         "Perempat Final (8 Besar)",
+        "Perempat Final - Leg 1 (Home)",
+        "Perempat Final - Leg 2 (Away)",
         "Semifinal",
+        "Semifinal - Leg 1 (Home)",
+        "Semifinal - Leg 2 (Away)",
         "Perebutan Juara 3",
-        "Grand Final"
+        "Grand Final",
+        "Babak 32 Besar"
       ];
     }
 
+    // Default: LEAGUE / HOME-AWAY ROUND ROBIN
     return [
       "Pekan 1 (Round Robin)",
       "Pekan 2 (Round Robin)",
@@ -75,8 +83,18 @@
       "Pekan 6 (Round Robin)",
       "Pekan 7 (Round Robin)",
       "Pekan 8 (Round Robin)",
-      "Putaran 1",
-      "Putaran 2"
+      "Pekan 9 (Round Robin)",
+      "Pekan 10 (Home Away)",
+      "Pekan 11 (Home Away)",
+      "Pekan 12 (Home Away)",
+      "Pekan 13 (Home Away)",
+      "Pekan 14 (Home Away)",
+      "Pekan 15 (Home Away)",
+      "Pekan 16 (Home Away)",
+      "Pekan 17 (Home Away)",
+      "Pekan 18 (Home Away)",
+      "Putaran 1 (Leg 1)",
+      "Putaran 2 (Leg 2 - Home Away)"
     ];
   }
 

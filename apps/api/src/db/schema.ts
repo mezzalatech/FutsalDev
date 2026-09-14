@@ -68,6 +68,7 @@ export const competitions = sqliteTable("competitions", {
   ageCategory: text("age_category").notNull(), // U10, U12, U14, U16, U18, SENIOR, OPEN
   format: text("format").default("LEAGUE_SINGLE_ROUND").notNull(),
   pointSystem: text("point_system").default("AAFI_3_2_1_0").notNull(),
+  tieBreakerOrder: text("tie_breaker_order").default('["H2H","GD","GF","FAIRPLAY"]').notNull(),
   maxTeams: integer("max_teams").default(12).notNull(),
   enrolledTeamIds: text("enrolled_team_ids").default("[]").notNull(),
   status: text("status").default("REGISTRATION_OPEN").notNull(),
@@ -76,6 +77,10 @@ export const competitions = sqliteTable("competitions", {
   venue: text("venue"),
   bannerUrl: text("banner_url"),
   description: text("description"),
+  competitionLogoUrl: text("competition_logo_url"),
+  organizerName: text("organizer_name"),
+  organizerLogoUrl: text("organizer_logo_url"),
+  sponsors: text("sponsors").default("[]"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

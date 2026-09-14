@@ -1,6 +1,7 @@
 <script lang="ts">
   import { playersStore, saveTeamDSP, matchReportsStore, officialsStore } from "$lib/stores/futsal";
   import { submitMatchDspApi } from "$lib/api";
+  import { validatePlayerAge, getNaturalCategory } from "$lib/age-validator";
   import type { Match, Player, DSPPlayer, TeamDSP, Academy, TeamOfficial } from "$lib/types";
 
   export let match: Match;
@@ -10,43 +11,93 @@
   export let academy: Academy | null = null;
   export let onClose: () => void = () => {};
 
-  // 1. FILTER PLAYERS STRICTLY FOR THIS CLUB & VERIFICATION STATUS
+  $: matchCategory = match.ageCategory || (teamSide === "teamA" ? match.homeTeam?.ageCategory : match.awayTeam?.ageCategory) || "U16";
+
+  function matchClubName(name1?: string, name2?: string): boolean {
+    if (!name1 || !name2) return false;
+    const n1 = name1.toLowerCase().trim();
+    const n2 = name2.toLowerCase().trim();
+    if (n1 === n2 || n1.includes(n2) || n2.includes(n1)) return true;
+
+    const getCoreWords = (str: string) => 
+      str.toLowerCase()
+        .replace(/[()]/g, ' ')
+        .replace(/u-?\d+/g, ' ')
+        .replace(/\b(academy|futsal|fc|juniors|young|stars|group|official)\b/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(w => w.length >= 3);
+
+    const words1 = getCoreWords(name1);
+    const words2 = getCoreWords(name2);
+
+    return words1.some(w1 => words2.some(w2 => w1.includes(w2) || w2.includes(w1)));
+  }
+
+  // 1. FILTER PLAYERS STRICTLY FOR THIS CLUB & VERIFICATION STATUS & AGE CATEGORY
+  $: targetSideId = teamSide === "teamA" ? match.homeTeam.id : match.awayTeam.id;
+  $: targetSideName = teamSide === "teamA" ? match.homeTeam.name : match.awayTeam.name;
+
+  $: acadMatchesThisTeam = !!(academy && (
+    academy.id === currentTeamId ||
+    academy.id === targetSideId ||
+    matchClubName(academy.name, currentTeamName) ||
+    matchClubName(academy.name, targetSideName)
+  ));
+
   $: clubPlayers = $playersStore.filter(p => {
-    const matchById = p.teamId === currentTeamId || p.teamId === (teamSide === "teamA" ? match.homeTeam.id : match.awayTeam.id);
-    const matchByAcad = academy && (
-      (p.academyName && p.academyName.toLowerCase().includes(academy.name.toLowerCase())) ||
-      (p.teamName && p.teamName.toLowerCase().includes(academy.name.toLowerCase()))
+    const matchById = p.teamId === currentTeamId || p.teamId === targetSideId;
+    const matchByAcad = acadMatchesThisTeam && academy && (
+      (p.academyName && matchClubName(p.academyName, academy.name)) ||
+      (p.teamName && matchClubName(p.teamName, academy.name))
     );
-    const matchByTeamName = currentTeamName && p.teamName && (
-      p.teamName.toLowerCase().includes(currentTeamName.toLowerCase()) ||
-      currentTeamName.toLowerCase().includes(p.teamName.toLowerCase())
-    );
+    const matchByTeamName = (currentTeamName && p.teamName && matchClubName(p.teamName, currentTeamName)) ||
+      (targetSideName && p.teamName && matchClubName(p.teamName, targetSideName));
     return matchById || matchByAcad || matchByTeamName;
   });
 
-  // Fallback: If club is newly created or has no registered players, allow selecting approved players from general pool
-  $: activePlayerPool = clubPlayers.length > 0 ? clubPlayers : $playersStore;
-  $: isUsingFallbackPool = clubPlayers.length === 0;
+  // Strict: only use players belonging to this club
+  $: activePlayerPool = clubPlayers;
+  $: isUsingFallbackPool = false;
 
-  // Verified players (APPROVED) vs Unverified (PENDING / REJECTED)
-  $: eligiblePlayers = activePlayerPool.filter(p => p.verificationStatus === "APPROVED");
-  $: unverifiedPlayers = activePlayerPool.filter(p => p.verificationStatus !== "APPROVED");
+  // Validation map per player for the match's age category
+  $: playerAgeValidationMap = new Map(
+    activePlayerPool.map(p => [p.id, validatePlayerAge(p.birthDate, matchCategory)])
+  );
+
+  // Verified players (APPROVED) who strictly meet the age category requirement
+  $: eligiblePlayers = activePlayerPool.filter(p => {
+    if (p.verificationStatus !== "APPROVED") return false;
+    const ageRes = playerAgeValidationMap.get(p.id);
+    return ageRes?.eligible ?? false;
+  });
+
+  // Overaged / Ineligible age players from this club (cannot be inputted into DSP)
+  $: ineligibleAgePlayers = activePlayerPool.filter(p => {
+    const ageRes = playerAgeValidationMap.get(p.id);
+    return ageRes && !ageRes.eligible;
+  });
+
+  // Unverified players (PENDING / REJECTED)
+  $: unverifiedPlayers = activePlayerPool.filter(p => p.verificationStatus !== "APPROVED" && (playerAgeValidationMap.get(p.id)?.eligible ?? true));
+
+  let showIneligibleAgeList = false;
 
   // 2. OFFICIALS FROM DATABASE
   $: availableCoaches = $officialsStore.filter((o: TeamOfficial) => 
     (o.role.includes("COACH") || o.role === "HEAD_COACH") &&
-    (o.teamId === currentTeamId || (academy && o.academyId === academy.id) || (academy && o.academyName?.toLowerCase().includes(academy.name.toLowerCase())))
+    (o.teamId === currentTeamId || o.teamId === targetSideId || (acadMatchesThisTeam && academy && (o.academyId === academy.id || matchClubName(o.academyName, academy.name))))
   );
 
   $: availableManagers = $officialsStore.filter((o: TeamOfficial) => 
     o.role === "MANAJER" &&
-    (o.teamId === currentTeamId || (academy && o.academyId === academy.id) || (academy && o.academyName?.toLowerCase().includes(academy.name.toLowerCase())))
+    (o.teamId === currentTeamId || o.teamId === targetSideId || (acadMatchesThisTeam && academy && (o.academyId === academy.id || matchClubName(o.academyName, academy.name))))
   );
 
   let jerseyColor = teamSide === "teamA" ? "Putih / Hijau" : "Hitam / Merah";
   let gkJerseyColor = teamSide === "teamA" ? "Kuning Stabilo" : "Biru Langit";
   let headCoach = (teamSide === "teamA" ? match.homeTeam.headCoach : match.awayTeam.headCoach) || "Coach Aryanto";
-  let manager = academy?.ownerName || "Manajer Tim";
+  let manager = (acadMatchesThisTeam ? academy?.ownerName : "") || "Manajer Tim";
   let timeOut1 = "";
   let timeOut2 = "";
 
@@ -66,13 +117,22 @@
   // Initialize from existing report if available or default from eligible players
   $: {
     const existingReport = $matchReportsStore[match.id];
-    const existingDSP = existingReport ? (teamSide === "teamA" ? existingReport.teamA : existingReport.teamB) : null;
+    const candidateDSP = existingReport ? (teamSide === "teamA" ? existingReport.teamA : existingReport.teamB) : null;
+    const matchDSP = teamSide === "teamA" ? match.dspTeamA : match.dspTeamB;
+    const dspToCheck = candidateDSP || matchDSP;
+    const isDspMatchingTeam = dspToCheck && (
+      (currentTeamId && dspToCheck.teamId === currentTeamId) ||
+      (targetSideId && dspToCheck.teamId === targetSideId) ||
+      (currentTeamName && dspToCheck.teamName && matchClubName(dspToCheck.teamName, currentTeamName)) ||
+      (targetSideName && dspToCheck.teamName && matchClubName(dspToCheck.teamName, targetSideName))
+    );
+    const existingDSP = isDspMatchingTeam ? dspToCheck : null;
 
     if (existingDSP && existingDSP.players && existingDSP.players.length > 0) {
-      jerseyColor = existingDSP.jerseyColor;
-      gkJerseyColor = existingDSP.gkJerseyColor;
-      headCoach = existingDSP.headCoach;
-      manager = existingDSP.manager;
+      jerseyColor = existingDSP.jerseyColor || jerseyColor;
+      gkJerseyColor = existingDSP.gkJerseyColor || gkJerseyColor;
+      headCoach = existingDSP.headCoach || headCoach;
+      manager = existingDSP.manager || manager;
       isLockedState = !!existingDSP.isLocked;
 
       if (rosterState.length === 0) {
@@ -197,7 +257,7 @@
       return 0;
     });
 
-  // Aksi Cepat: Pilih otomatis 14 pemain teratas
+  // Aksi Cepat: Pilih otomatis 14 pemain teratas (hanya yang lolos validasi kategori umur)
   function handleAutoSelectFirst14() {
     validationMessage = "";
     let pCount = 0;
@@ -206,6 +266,15 @@
     let hasCaptain = false;
 
     rosterState = rosterState.map((item, idx) => {
+      const ageCheck = validatePlayerAge(item.player.birthDate, matchCategory);
+      if (!ageCheck.eligible) {
+        return {
+          ...item,
+          selected: false,
+          status: "N",
+          isCaptain: false,
+        };
+      }
       if (idx < 14) {
         const isInti = pCount < 5;
         if (isInti) pCount++;
@@ -254,9 +323,16 @@
   }
 
   function togglePlayerSelection(item: SelectablePlayer) {
-    if (!item.selected && totalSelected >= 14) {
-      validationMessage = "⚠️ Kuota maksimal 14 pemain sudah penuh! Lepas salah satu pemain terlebih dahulu sebelum menambah pemain baru.";
-      return;
+    if (!item.selected) {
+      const ageCheck = validatePlayerAge(item.player.birthDate, matchCategory);
+      if (!ageCheck.eligible) {
+        validationMessage = `⛔ Atlet ${item.player.fullName} (${item.player.birthDate}) tidak memenuhi syarat kategori ${matchCategory}: ${ageCheck.message}`;
+        return;
+      }
+      if (totalSelected >= 14) {
+        validationMessage = "⚠️ Kuota maksimal 14 pemain sudah penuh! Lepas salah satu pemain terlebih dahulu sebelum menambah pemain baru.";
+        return;
+      }
     }
     validationMessage = "";
     item.selected = !item.selected;
@@ -272,24 +348,27 @@
 
   function handleSetStatus(item: SelectablePlayer, newStatus: "P" | "S" | "N" | "A") {
     validationMessage = "";
-    if (newStatus === "P") {
+    if (newStatus === "P" || newStatus === "S") {
+      const ageCheck = validatePlayerAge(item.player.birthDate, matchCategory);
+      if (!ageCheck.eligible) {
+        validationMessage = `⛔ Atlet ${item.player.fullName} (${item.player.birthDate}) tidak memenuhi syarat kategori ${matchCategory}: ${ageCheck.message}`;
+        return;
+      }
       if (!item.selected && totalSelected >= 14) {
         validationMessage = "⚠️ Kuota 14 pemain sudah penuh!";
         return;
       }
-      if (startingCount >= 5 && item.status !== "P") {
-        validationMessage = "⚠️ Pemain Inti (P) maksimal 5 orang. Ubah pemain inti lainnya menjadi Cadangan (S) terlebih dahulu.";
-        return;
+      if (newStatus === "P") {
+        if (startingCount >= 5 && item.status !== "P") {
+          validationMessage = "⚠️ Pemain Inti (P) maksimal 5 orang. Ubah pemain inti lainnya menjadi Cadangan (S) terlebih dahulu.";
+          return;
+        }
+        item.selected = true;
+        item.status = "P";
+      } else {
+        item.selected = true;
+        item.status = "S";
       }
-      item.selected = true;
-      item.status = "P";
-    } else if (newStatus === "S") {
-      if (!item.selected && totalSelected >= 14) {
-        validationMessage = "⚠️ Kuota 14 pemain sudah penuh!";
-        return;
-      }
-      item.selected = true;
-      item.status = "S";
     } else {
       item.selected = false;
       item.status = "N";
@@ -299,6 +378,11 @@
   }
 
   function handleSetCaptain(item: SelectablePlayer) {
+    const ageCheck = validatePlayerAge(item.player.birthDate, matchCategory);
+    if (!ageCheck.eligible) {
+      validationMessage = `⛔ Atlet ${item.player.fullName} (${item.player.birthDate}) tidak memenuhi syarat kategori ${matchCategory}: ${ageCheck.message}`;
+      return;
+    }
     if (!item.selected) {
       if (totalSelected >= 14) {
         validationMessage = "⚠️ Kuota 14 pemain sudah penuh!";
@@ -331,6 +415,15 @@
 
       if (totalSelected > 14) {
         validationMessage = `⚠️ Maksimal kuota DSP adalah 14 pemain sesuai regulasi AAFI. Saat ini: ${totalSelected} pemain.`;
+        return;
+      }
+    }
+
+    // Strict age validation for all selected players
+    for (const item of rosterState.filter(r => r.selected)) {
+      const ageCheck = validatePlayerAge(item.player.birthDate, matchCategory);
+      if (!ageCheck.eligible) {
+        validationMessage = `⛔ Pelanggaran Regulasi Usia: Atlet ${item.player.fullName} (${item.player.birthDate}) tidak memenuhi syarat divisi ${matchCategory}! ${ageCheck.message}. Harap batalkan pilihan atlet ini.`;
         return;
       }
     }
@@ -498,7 +591,10 @@
       <!-- DSP Quota & Status Summary Banner -->
       <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-navy-950 via-navy-900 to-navy-950 border border-brand-500/25 text-xs">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="font-bold text-brand-300">Status DSP:</span>
+          <span class="px-2.5 py-1 rounded-xl bg-brand-500/20 text-brand-300 border border-brand-400/40 font-black font-mono text-[11px] flex items-center space-x-1">
+            <span>Divisi Usia:</span>
+            <span>{matchCategory}</span>
+          </span>
           <span class="px-2.5 py-1 rounded-xl {startingCount === 5 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'} font-bold font-mono text-[11px]">
             Inti (P): {startingCount} / 5
           </span>
@@ -524,6 +620,46 @@
           {/if}
         </div>
       </div>
+
+      <!-- Ineligible Age Players Protection Alert -->
+      {#if ineligibleAgePlayers.length > 0}
+        <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-sm">
+          <div class="flex items-center space-x-2">
+            <span class="text-base">⛔</span>
+            <div>
+              <span class="font-bold text-amber-300">Proteksi Batas Usia ({matchCategory}):</span>
+              <span class="opacity-90"> Terdapat {ineligibleAgePlayers.length} atlet di klub Anda yang melebihi batas usia divisi {matchCategory} (Overaged) dan otomatis dinonaktifkan dari pemilihan DSP.</span>
+            </div>
+          </div>
+          <button 
+            type="button" 
+            on:click={() => showIneligibleAgeList = !showIneligibleAgeList}
+            class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-[11px] whitespace-nowrap border border-amber-400/30 transition"
+          >
+            {showIneligibleAgeList ? 'Sembunyikan' : 'Lihat Atlet Overaged'} ({ineligibleAgePlayers.length})
+          </button>
+        </div>
+
+        {#if showIneligibleAgeList}
+          <div class="p-3 rounded-2xl bg-navy-950 border border-amber-500/25 space-y-2 text-xs">
+            <div class="font-bold text-amber-300 text-[11px] uppercase tracking-wider">Daftar Atlet Melebihi Batas Usia Divisi {matchCategory}:</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {#each ineligibleAgePlayers as p}
+                {@const check = playerAgeValidationMap.get(p.id)}
+                <div class="p-2 rounded-xl bg-navy-900 border border-amber-500/15 flex items-center justify-between">
+                  <div>
+                    <div class="font-bold text-white text-xs">{p.fullName}</div>
+                    <div class="text-[10px] text-teal-300/70 font-mono">Lahir: {p.birthDate || '-'} (Usia: {check?.age || '?'} thn)</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[9px] font-bold">
+                    Max {check?.maxAge} Thn
+                  </span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {/if}
 
       {#if validationMessage}
         <div class="p-3 rounded-xl bg-rose-500/20 border border-rose-400 text-rose-200 text-xs font-semibold flex items-center justify-between">
@@ -695,13 +831,11 @@
               Belum ({rosterState.length - totalSelected})
             </button>
           </div>
-
         </div>
-
       </div>
 
       <!-- Players Selection Matrix Table -->
-      <div class="space-y-2">
+      <div class="space-y-3">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-teal-200 flex items-center space-x-1.5">
             <span>✅</span>
@@ -712,7 +846,124 @@
           </span>
         </div>
 
-        <div class="overflow-x-auto rounded-2xl border border-brand-500/20">
+        <!-- 1. MOBILE & TABLET TOUCH CARDS (Visible on Small / Mobile Screens) -->
+        <div class="block md:hidden space-y-3">
+          {#if rosterState.length === 0}
+            <div class="py-8 text-center text-teal-200/50 text-xs">
+              Tidak ada pemain terverifikasi (APPROVED) yang terdaftar pada klub ini.
+            </div>
+          {:else if filteredRoster.length === 0}
+            <div class="py-8 text-center text-teal-200/70 space-y-2">
+              <div class="text-2xl">🔍</div>
+              <div class="text-sm font-bold text-white">Tidak ada pemain yang cocok dengan "{searchQuery}"</div>
+              <button 
+                type="button" 
+                on:click={handleResetFilters}
+                class="mt-2 px-3.5 py-1.5 rounded-xl bg-brand-500/20 text-brand-300 text-xs font-bold border border-brand-400/30"
+              >
+                🧹 Reset Pencarian
+              </button>
+            </div>
+          {:else}
+            {#each filteredRoster as item}
+              {@const isMaxReached = totalSelected >= 14 && !item.selected}
+              {@const ageCheck = playerAgeValidationMap.get(item.player.id)}
+              <div class="p-3.5 rounded-2xl border transition space-y-3 {item.status === 'P' ? 'bg-brand-500/15 border-brand-400/40 shadow-md' : item.status === 'S' ? 'bg-blue-500/10 border-blue-400/30' : 'bg-navy-950/60 border-brand-500/15 opacity-70'}">
+                
+                <!-- Card Header: Checkbox + Avatar + Info + Jersey -->
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center space-x-2.5">
+                    <input 
+                      type="checkbox" 
+                      checked={item.selected} 
+                      disabled={isMaxReached}
+                      on:change={() => togglePlayerSelection(item)}
+                      class="rounded text-brand-500 focus:ring-0 w-5 h-5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 shrink-0"
+                    />
+                    <img 
+                      src={item.player.photoUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=80"} 
+                      alt={item.player.fullName} 
+                      class="w-10 h-10 rounded-xl object-cover border border-brand-500/30 shrink-0" 
+                    />
+                    <div>
+                      <div class="font-bold text-white text-xs flex items-center space-x-1.5">
+                        <span>{item.player.fullName}</span>
+                        {#if item.isCaptain}
+                          <span class="px-1.5 py-0.2 rounded bg-amber-400 text-navy-950 font-black text-[9px]">© C</span>
+                        {/if}
+                        {#if item.isGk || item.player.position === "GK"}
+                          <span class="px-1.5 py-0.2 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
+                        {/if}
+                      </div>
+                      <div class="text-[10px] text-teal-300/70 font-mono mt-0.5">
+                        Posisi: <strong class="text-white">{item.player.position || 'FLANK'}</strong> • Usia {ageCheck?.age || '-'} thn
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="text-right shrink-0">
+                    <span class="px-2.5 py-1 rounded-xl bg-navy-900 border border-brand-500/30 text-white font-mono font-black text-xs inline-block">
+                      #{item.player.jerseyNumber || '-'}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Big Touch Status Segmented Pill: Inti (P) / Cadangan (S) / Non-play (N) -->
+                <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-navy-900 border border-brand-500/20 text-xs font-bold">
+                  <button 
+                    type="button"
+                    on:click={() => handleSetStatus(item, 'P')}
+                    class="py-2 rounded-lg transition flex items-center justify-center space-x-1 {item.status === 'P' ? 'bg-emerald-500 text-navy-950 font-black shadow-md' : 'text-teal-200/60 hover:text-white'}"
+                  >
+                    <span>⚡</span>
+                    <span>Inti (P)</span>
+                  </button>
+                  <button 
+                    type="button"
+                    on:click={() => handleSetStatus(item, 'S')}
+                    class="py-2 rounded-lg transition flex items-center justify-center space-x-1 {item.status === 'S' ? 'bg-blue-500 text-white font-black shadow-md' : 'text-teal-200/60 hover:text-white'}"
+                  >
+                    <span>🔄</span>
+                    <span>Cadangan</span>
+                  </button>
+                  <button 
+                    type="button"
+                    on:click={() => handleSetStatus(item, 'N')}
+                    class="py-2 rounded-lg transition flex items-center justify-center space-x-1 {item.status === 'N' ? 'bg-navy-800 text-teal-300 font-bold' : 'text-teal-200/40 hover:text-white'}"
+                  >
+                    <span>✕</span>
+                    <span>Non-Play</span>
+                  </button>
+                </div>
+
+                <!-- Quick Badges: Captain (C) & Kiper (GK) Toggles -->
+                <div class="flex items-center justify-between gap-2 pt-1 border-t border-brand-500/10">
+                  <button 
+                    type="button"
+                    on:click={() => handleSetCaptain(item)}
+                    class="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition flex items-center justify-center space-x-1.5 {item.isCaptain ? 'bg-amber-400 text-navy-950 font-black shadow-md' : 'bg-navy-900/80 text-teal-300/60 border border-brand-500/20'}"
+                  >
+                    <span>©</span>
+                    <span>{item.isCaptain ? 'Kapten Ditunjuk (C)' : 'Pilih sbg Kapten'}</span>
+                  </button>
+
+                  <button 
+                    type="button"
+                    on:click={() => { item.isGk = !item.isGk; rosterState = [...rosterState]; }}
+                    class="flex-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition flex items-center justify-center space-x-1.5 {item.isGk ? 'bg-teal-400 text-navy-950 font-black shadow-md' : 'bg-navy-900/80 text-teal-300/60 border border-brand-500/20'}"
+                  >
+                    <span>🧤</span>
+                    <span>{item.isGk ? 'Kiper (GK)' : 'Tandai Kiper'}</span>
+                  </button>
+                </div>
+
+              </div>
+            {/each}
+          {/if}
+        </div>
+
+        <!-- 2. DESKTOP & TABLET HIGH-DENSITY TABLE (Visible on Medium+ Screens) -->
+        <div class="hidden md:block overflow-x-auto rounded-2xl border border-brand-500/20">
           <table class="w-full text-left text-xs">
             <thead class="bg-navy-950 text-brand-300 uppercase tracking-wider font-bold text-[11px] border-b border-brand-500/20">
               <tr>
@@ -739,7 +990,7 @@
                     <div class="text-sm font-bold text-white">Tidak ada pemain yang sesuai dengan filter pencarian "{searchQuery}"</div>
                     <p class="text-xs text-teal-200/50">Silakan periksa ejaan atau reset filter untuk menampilkan semua pemain.</p>
                     <button 
-                      type="button"
+                      type="button" 
                       on:click={handleResetFilters}
                       class="mt-2 px-3.5 py-1.5 rounded-xl bg-brand-500/20 text-brand-300 text-xs font-bold border border-brand-400/30 hover:bg-brand-500 hover:text-navy-950 transition"
                     >
@@ -750,6 +1001,7 @@
               {:else}
                 {#each filteredRoster as item}
                   {@const isMaxReached = totalSelected >= 14 && !item.selected}
+                  {@const ageCheck = playerAgeValidationMap.get(item.player.id)}
                   <tr class="hover:bg-brand-500/5 transition {item.status === 'P' ? 'bg-brand-500/10' : item.status === 'S' ? 'bg-navy-950/40' : 'opacity-60'}">
                     
                     <!-- Checkbox Included in 14 DSP with Auto-Disable Protection -->
@@ -787,8 +1039,19 @@
                               <span class="px-1.5 py-0.2 rounded bg-teal-400 text-navy-950 font-black text-[9px]">GK</span>
                             {/if}
                           </div>
-                          <div class="text-[10px] text-teal-300/60 font-mono">
-                            {item.player.birthPlace}, {item.player.birthDate} • NISN: {item.player.nisn || '-'}
+                          <div class="text-[10px] text-teal-300/60 font-mono flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span>{item.player.birthPlace}, {item.player.birthDate}</span>
+                            {#if ageCheck}
+                              <span class="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold">
+                                Usia: {ageCheck.age} thn ({ageCheck.naturalCategory})
+                              </span>
+                              {#if ageCheck.isPlayingUp}
+                                <span class="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30 text-[9px] font-bold" title="Atlet Naik Kategori (Playing Up)">
+                                  🚀 Naik Kategori
+                                </span>
+                              {/if}
+                            {/if}
+                            <span>• NISN: {item.player.nisn || '-'}</span>
                           </div>
                         </div>
                       </div>
@@ -869,7 +1132,7 @@
               <span>{unverifiedPlayers.length} Atlet Klub Belum Lolos Verifikasi (Tidak Dapat Masuk DSP)</span>
             </span>
             <button 
-              type="button"
+              type="button" 
               on:click={() => showUnverifiedList = !showUnverifiedList}
               class="text-[11px] text-rose-300 hover:text-white font-bold underline"
             >
@@ -895,17 +1158,17 @@
         </div>
       {/if}
 
-      <!-- Action Bottom Bar -->
-      <div class="flex flex-col sm:flex-row justify-between items-center gap-3 pt-4 border-t border-brand-500/15">
-        <div class="text-xs text-teal-200/60">
-          💡 Regulasi: Tepat 5 pemain inti (P), maks 9 cadangan (S), total maks 14 pemain, dan min 1 Kiper.
+      <!-- Sticky Action Bottom Bar (Optimized for Mobile/Tablet One-Hand Tap) -->
+      <div class="sticky bottom-0 bg-navy-950/95 backdrop-blur-md p-3.5 -mx-6 -mb-6 rounded-b-3xl border-t border-brand-500/25 z-20 flex flex-col sm:flex-row justify-between items-center gap-3 shadow-2xl">
+        <div class="text-xs text-teal-200/70 hidden sm:block">
+          💡 Regulasi: Tepat 5 inti (P), maks 9 cadangan (S), total 14 pemain, dan min 1 Kiper.
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center justify-between w-full sm:w-auto gap-2">
           <button 
             type="button" 
             on:click={onClose}
-            class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-teal-200 text-xs font-bold transition"
+            class="px-3.5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-teal-200 text-xs font-bold transition"
           >
             Tutup
           </button>
@@ -913,17 +1176,17 @@
             type="button" 
             on:click={() => handleSaveOrLockDSP(false)}
             disabled={isSubmitting}
-            class="px-4 py-2.5 rounded-xl bg-navy-900 border border-brand-500/40 hover:bg-brand-500/20 text-brand-300 text-xs font-bold transition"
+            class="px-3.5 py-2.5 rounded-xl bg-navy-900 border border-brand-500/40 hover:bg-brand-500/20 text-brand-300 text-xs font-bold transition"
           >
-            💾 Simpan Draf
+            💾 Draf
           </button>
           <button 
             type="button" 
             on:click={() => handleSaveOrLockDSP(true)}
             disabled={isSubmitting}
-            class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-500 to-teal-400 hover:from-brand-400 hover:to-teal-300 text-navy-950 font-black text-xs shadow-lg shadow-brand-500/30 transition flex items-center space-x-1.5"
+            class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand-500 to-teal-400 hover:from-brand-400 hover:to-teal-300 text-navy-950 font-black text-xs shadow-lg shadow-brand-500/30 transition flex items-center justify-center space-x-1.5"
           >
-            <span>{isSubmitting ? 'Menyimpan...' : '🔒 Kunci & Kirim DSP Resmi'}</span>
+            <span>{isSubmitting ? 'Menyimpan...' : '🔒 Kunci & Kirim DSP'}</span>
           </button>
         </div>
       </div>

@@ -38,12 +38,14 @@
       
       <!-- Logo with Ocean Breeze gradient -->
       <a href="/" class="flex items-center space-x-3 group">
-        <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-brand-700 via-brand-500 to-brand-300 flex items-center justify-center shadow-lg shadow-brand-500/25 group-hover:scale-105 transition">
-          <span class="text-2xl font-black text-navy-950 tracking-tighter">AAFI</span>
-        </div>
+        <img 
+          src="/pfd.jpeg" 
+          alt="Paser Futsal Dev Logo" 
+          class="w-12 h-12 rounded-xl object-cover shadow-lg border border-brand-400/30 group-hover:scale-105 transition bg-navy-900"
+        />
         <div>
           <div class="text-xl font-bold text-white tracking-wide font-heading group-hover:text-brand-400 transition">
-            AAFI <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 to-brand-300">NASIONAL</span>
+            PASER <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 to-brand-300">FUTSAL DEV</span>
           </div>
           <div class="text-[10px] uppercase tracking-widest text-teal-300/60 font-medium">Official League Portal</div>
         </div>

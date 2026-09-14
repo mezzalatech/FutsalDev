@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
-import { db, matches, matchEvents, standings, teams, players } from "../db";
-import { eq, desc, sql } from "drizzle-orm";
+import { db, matches, matchEvents, standings, teams, players, competitions } from "../db";
+import { eq, desc, sql, inArray } from "drizzle-orm";
+import { checkAgeEligibility } from "./players";
 
 // Helper to recalculate standings for a competition
 async function recalculateStandings(competitionId: string) {
@@ -100,13 +101,32 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
     const playerMap = new Map(allPlayers.map(p => [p.id, p]));
     const compMap = new Map(allCompetitions.map(c => [c.id, c]));
 
-    // Populate team names, academies, and competitions safely without deleting records
-    const populated = list.map(m => {
+    // 1. Check for and purge orphan matches whose competition was deleted
+    const validCompIds = new Set(allCompetitions.map(c => c.id));
+    const validCompTitles = new Set(allCompetitions.map(c => c.title));
+    const orphanMatches = (allCompetitions.length > 0) ? list.filter(m => 
+      m.competitionId && !validCompIds.has(m.competitionId) && (!m.competitionTitle || !validCompTitles.has(m.competitionTitle))
+    ) : [];
+
+    if (orphanMatches.length > 0) {
+      const orphanIds = orphanMatches.map(m => m.id);
+      try {
+        await db.delete(matchEvents).where(inArray(matchEvents.matchId, orphanIds));
+        await db.delete(matches).where(inArray(matches.id, orphanIds));
+      } catch (e) {
+        console.warn("Auto-purge orphan matches:", e);
+      }
+    }
+
+    const activeList = list.filter(m => !orphanMatches.some(om => om.id === m.id));
+
+    // Populate team names, academies, and competitions safely
+    const populated = activeList.map(m => {
       const homeT = teamMap.get(m.homeTeamId);
       const awayT = teamMap.get(m.awayTeamId);
       const homeA = homeT ? acadMap.get(homeT.academyId) : undefined;
       const awayA = awayT ? acadMap.get(awayT.academyId) : undefined;
-      const comp = compMap.get(m.competitionId);
+      const comp = compMap.get(m.competitionId) || allCompetitions.find(c => c.title === m.competitionTitle);
 
       const events = allEvents
         .filter(e => e.matchId === m.id)
@@ -314,8 +334,8 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
         })
         .returning();
 
-      // If goal, auto-increment score
-      if (body.eventType === "GOAL") {
+      // If goal or own goal, auto-increment score for the awarded team
+      if (body.eventType === "GOAL" || body.eventType === "OWN_GOAL") {
         if (body.teamId === match.homeTeamId) {
           await db.update(matches).set({ homeScore: match.homeScore + 1 }).where(eq(matches.id, match.id));
         } else {
@@ -380,6 +400,29 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
       }
 
       const { teamSide, dsp, reportDetails } = body as any;
+
+      // Validate player age eligibility if dsp.players is submitted
+      if (dsp?.players && Array.isArray(dsp.players) && dsp.players.length > 0) {
+        const comp = match.competitionId ? await db.query.competitions.findFirst({ where: eq(competitions.id, match.competitionId) }) : null;
+        const homeTeam = await db.query.teams.findFirst({ where: eq(teams.id, match.homeTeamId) });
+        const matchCategory = comp?.ageCategory || homeTeam?.ageCategory || "U16";
+
+        for (const p of dsp.players) {
+          if (p.playerId) {
+            const dbPlayer = await db.query.players.findFirst({ where: eq(players.id, p.playerId) });
+            if (dbPlayer?.birthDate) {
+              const check = checkAgeEligibility(dbPlayer.birthDate, matchCategory);
+              if (!check.eligible) {
+                set.status = 400;
+                return {
+                  success: false,
+                  message: `Gagal Validasi Kategori Usia: Atlet ${p.fullName || dbPlayer.fullName} (${dbPlayer.birthDate}) tidak memenuhi syarat untuk divisi ${matchCategory}. ${check.message}`,
+                };
+              }
+            }
+          }
+        }
+      }
 
       const updateData: any = {};
       if (teamSide === "teamA" && dsp) {

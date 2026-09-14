@@ -4,13 +4,18 @@
   import { fetchCompetitions, fetchTeams, fetchAcademies } from "$lib/api";
   import type { Competition } from "$lib/types";
   import CreateCompetitionModal from "$lib/components/admin/CreateCompetitionModal.svelte";
+  import EditCompetitionModal from "$lib/components/admin/EditCompetitionModal.svelte";
   import EnrollTeamsModal from "$lib/components/admin/EnrollTeamsModal.svelte";
+  import TieBreakerModal from "$lib/components/admin/TieBreakerModal.svelte";
+  import { resolveDirectImageUrl } from "$lib/image-utils";
 
   export let data: any = undefined;
   export let params: any = undefined;
 
   let showCreateModal = false;
+  let selectedEditCompetition: Competition | null = null;
   let selectedEnrollCompetition: Competition | null = null;
+  let selectedTieBreakerCompetition: Competition | null = null;
   let filterStatus: string = "ALL";
   let searchQuery = "";
 
@@ -45,6 +50,11 @@
       deleteCompetition(comp.id);
     }
   }
+
+  function handleImgError(e: Event) {
+    const el = e.currentTarget as HTMLImageElement;
+    if (el) el.style.display = "none";
+  }
 </script>
 
 <svelte:head>
@@ -61,7 +71,7 @@
       </div>
       <div>
         <h2 class="text-lg font-bold text-white font-heading">Daftar Kompetisi & Turnamen</h2>
-        <p class="text-xs text-teal-200/70">Kelola kuota tim peserta, seleksi tim dari master database ({$teamsStore.length} tim), dan generator bagan jadwal</p>
+        <p class="text-xs text-teal-200/70">Kelola kuota tim peserta, branding logo & sponsor resmi, dan generator bagan jadwal</p>
       </div>
     </div>
 
@@ -126,8 +136,16 @@
             </span>
           </div>
 
-          <!-- Status badge -->
-          <div class="absolute top-3 right-3">
+          <!-- Status badge & Quick Edit button -->
+          <div class="absolute top-3 right-3 flex items-center space-x-1.5">
+            <button 
+              type="button"
+              on:click={() => selectedEditCompetition = comp}
+              class="px-2 py-0.5 rounded-full bg-navy-950/80 hover:bg-amber-500/20 backdrop-blur-md text-amber-300 font-bold text-[10px] border border-amber-400/40 transition flex items-center space-x-1 shadow"
+              title="Edit Data & Sponsor"
+            >
+              <span>✏️ Edit</span>
+            </button>
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-md border {comp.status === 'ONGOING' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40 animate-pulse' : comp.status === 'REGISTRATION_OPEN' ? 'bg-brand-500/20 text-brand-300 border-brand-400/40' : 'bg-slate-700/60 text-slate-300 border-slate-500/30'}">
               {comp.status === 'ONGOING' ? '● Aktif' : comp.status === 'REGISTRATION_OPEN' ? 'Buka Daftar' : comp.status}
             </span>
@@ -163,6 +181,30 @@
               <div>🗓️ <span>{comp.startDate || '2026-08-01'} s/d {comp.endDate || '2026-11-30'}</span></div>
             </div>
 
+            <!-- Branding & Sponsor Highlights (Clickable to Edit) -->
+            <button 
+              type="button"
+              on:click={() => selectedEditCompetition = comp}
+              class="w-full text-left p-2.5 rounded-xl bg-navy-950/70 hover:bg-navy-950 border border-brand-500/20 hover:border-amber-400/50 flex items-center justify-between gap-2 text-[10px] transition group"
+              title="Klik untuk Edit Sponsor & Branding"
+            >
+              <div class="flex items-center space-x-2 truncate">
+                {#if comp.competitionLogoUrl && (comp.competitionLogoUrl.startsWith('http') || comp.competitionLogoUrl.startsWith('/'))}
+                  <img src={resolveDirectImageUrl(comp.competitionLogoUrl)} referrerpolicy="no-referrer" alt="Logo" class="w-6 h-6 rounded-md object-contain bg-white/10 p-0.5 shrink-0" on:error={handleImgError} />
+                {:else}
+                  <div class="w-6 h-6 rounded bg-brand-500/20 text-brand-300 flex items-center justify-center text-[10px] shrink-0 font-bold">🏆</div>
+                {/if}
+                <div class="truncate">
+                  <div class="text-teal-300 font-bold truncate group-hover:text-amber-300 transition">EO: {comp.organizerName || 'Kreasi Event Paser'}</div>
+                  <div class="text-[8.5px] text-teal-200/60">{(comp.sponsors?.length || 6)} Sponsor Resmi Terpasang</div>
+                </div>
+              </div>
+              <span class="px-2 py-1 rounded-lg bg-amber-500/15 group-hover:bg-amber-500/30 text-amber-300 font-bold text-[9px] shrink-0 border border-amber-400/30 transition flex items-center space-x-1">
+                <span>🤝</span>
+                <span>Kelola Sponsor</span>
+              </span>
+            </button>
+
             <!-- Enrolled Teams Quota Progress Bar -->
             <div class="space-y-1 pt-1">
               <div class="flex justify-between text-[11px]">
@@ -176,17 +218,52 @@
                 ></div>
               </div>
             </div>
+
+            <!-- Tie-Breaker Rule Preview -->
+            <div class="flex items-center justify-between text-[10px] bg-navy-900/60 p-2 rounded-xl border border-brand-500/15">
+              <div class="truncate mr-2">
+                <span class="text-teal-300/70 block">Urutan Tie-Breaker:</span>
+                <span class="font-bold text-teal-200 font-mono truncate block">
+                  {(comp.tieBreakerOrder || ['H2H', 'GD', 'GF', 'FAIRPLAY']).join(' ➔ ')}
+                </span>
+              </div>
+              <button 
+                type="button" 
+                on:click={() => selectedTieBreakerCompetition = comp}
+                class="px-2 py-1 rounded-lg bg-brand-500/15 hover:bg-brand-500/25 text-brand-300 border border-brand-400/30 text-[10px] font-bold transition flex items-center space-x-1 whitespace-nowrap"
+              >
+                <span>⚙️ Atur</span>
+              </button>
+            </div>
           </div>
 
           <!-- Card Actions Footer -->
           <div class="pt-3 border-t border-brand-500/15 space-y-2">
-            <button 
-              type="button"
-              on:click={() => selectedEnrollCompetition = comp}
-              class="w-full py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 hover:to-brand-300 text-navy-950 font-black text-xs transition shadow-md flex items-center justify-center space-x-1.5"
-            >
-              <span>🛡️ Kelola Tim Peserta ({enrolledCount} Tim)</span>
-            </button>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button 
+                type="button"
+                on:click={() => selectedEnrollCompetition = comp}
+                class="py-2.5 px-1.5 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 text-navy-950 font-black text-[11px] transition shadow-md flex items-center justify-center space-x-1"
+              >
+                <span>🛡️ Tim ({enrolledCount})</span>
+              </button>
+
+              <button 
+                type="button"
+                on:click={() => selectedTieBreakerCompetition = comp}
+                class="py-2.5 px-1.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-teal-200 hover:text-white border border-brand-500/30 font-bold text-[11px] transition flex items-center justify-center space-x-1"
+              >
+                <span>⚙️ Aturan</span>
+              </button>
+
+              <button 
+                type="button"
+                on:click={() => selectedEditCompetition = comp}
+                class="py-2.5 px-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 hover:text-white border border-amber-400/30 font-bold text-[11px] transition flex items-center justify-center space-x-1 shadow-sm"
+              >
+                <span>✏️ Sponsor</span>
+              </button>
+            </div>
 
             <div class="flex items-center justify-between text-[11px] pt-1">
               <div class="flex space-x-2">
@@ -216,11 +293,27 @@
     <CreateCompetitionModal onClose={() => showCreateModal = false} />
   {/if}
 
+  <!-- Edit Competition & Sponsor Modal -->
+  {#if selectedEditCompetition}
+    <EditCompetitionModal 
+      competition={selectedEditCompetition} 
+      onClose={() => selectedEditCompetition = null} 
+    />
+  {/if}
+
   <!-- Enroll Teams Modal -->
   {#if selectedEnrollCompetition}
     <EnrollTeamsModal 
       competition={selectedEnrollCompetition} 
       onClose={() => selectedEnrollCompetition = null} 
+    />
+  {/if}
+
+  <!-- Tie Breaker Modal -->
+  {#if selectedTieBreakerCompetition}
+    <TieBreakerModal 
+      competition={selectedTieBreakerCompetition} 
+      onClose={() => selectedTieBreakerCompetition = null} 
     />
   {/if}
 

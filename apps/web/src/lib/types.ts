@@ -172,6 +172,7 @@ export interface Player {
 
 export interface Match {
   id: string;
+  competitionId?: string;
   competitionTitle: string;
   ageCategory: AgeCategory;
   homeTeam: Team;
@@ -193,6 +194,7 @@ export interface MatchEvent {
   id: string;
   matchId: string;
   teamId: string;
+  playerId?: string;
   playerName: string;
   eventType: "GOAL" | "OWN_GOAL" | "YELLOW_CARD" | "RED_CARD";
   minute: number;
@@ -203,6 +205,14 @@ export type LeagueRoundType = "SINGLE_ROUND_NEUTRAL" | "DOUBLE_ROUND_HOME_AWAY" 
 export type PointSystemRule = "STANDARD_3_1_0" | "AAFI_3_2_1_0";
 export type CompetitionStatus = "DRAFT" | "REGISTRATION_OPEN" | "ONGOING" | "COMPLETED";
 
+export interface SponsorItem {
+  id: string;
+  name: string;
+  category: "MAIN" | "CO_SPONSOR" | "OFFICIAL_BALL" | "HYDRATION" | "VENUE_SUPPORT" | "MEDIA_PARTNER" | "ORGANIZER";
+  categoryLabel?: string;
+  logoUrl: string;
+}
+
 export interface Competition {
   id: string;
   title: string;
@@ -210,6 +220,7 @@ export interface Competition {
   ageCategory: AgeCategory;
   format: CompetitionFormat;
   pointSystem: PointSystemRule;
+  tieBreakerOrder?: string[];
   maxTeams: number;
   enrolledTeamIds: string[];
   status: CompetitionStatus;
@@ -218,6 +229,11 @@ export interface Competition {
   venue: string;
   bannerUrl?: string;
   description?: string;
+  // Branding & Sponsorship Attributes
+  competitionLogoUrl?: string;
+  organizerName?: string;
+  organizerLogoUrl?: string;
+  sponsors?: SponsorItem[];
 }
 
 
@@ -227,7 +243,13 @@ export interface StandingRow {
   teamId: string;
   teamName: string;
   team?: { name: string; logoUrl?: string };
+  academyName?: string;
   academyLogo: string;
+  city?: string;
+  competitionId?: string;
+  competitionTitle?: string;
+  ageCategory?: string;
+  groupName?: string;
   played: number;
   won: number; // Regular win (3 pts)
   drawn: number; // Draw (1 pt in standard)
@@ -241,9 +263,49 @@ export interface StandingRow {
   goalsAgainst: number;
   goalDifference: number;
   points: number;
+  cleanSheets?: number;
+  home?: {
+    played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    goalsFor: number;
+    goalsAgainst: number;
+    goalDifference: number;
+    points: number;
+  };
+  away?: {
+    played: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    goalsFor: number;
+    goalsAgainst: number;
+    goalDifference: number;
+    points: number;
+  };
   form?: string[]; // e.g. ['W', 'W', 'D', 'L', 'W']
+  recentMatches?: Array<{
+    matchId?: string;
+    opponentName: string;
+    opponentLogo?: string;
+    isHome: boolean;
+    teamScore: number;
+    opponentScore: number;
+    result: "W" | "D" | "L";
+    date?: string;
+  }>;
   yellowCards?: number;
   redCards?: number;
+  fairplayScore?: number;
+  computedPoints?: number;
+  dynamicRank?: number;
+  mn?: number;
+  mp?: number;
+  kp?: number;
+  kn?: number;
+  yellow?: number;
+  red?: number;
 }
 
 
@@ -321,5 +383,23 @@ export interface Article {
   publishedAt: string;
   isPublished?: boolean;
   createdAt?: string;
+}
+
+export interface PlayerTransfer {
+  id: string;
+  playerId: string;
+  playerName: string;
+  playerPhoto?: string;
+  jerseyNumber?: number;
+  position?: string;
+  birthDate?: string;
+  originAcademyId: string;
+  originAcademyName: string;
+  targetAcademyId: string;
+  targetAcademyName: string;
+  documentDriveUrl: string;
+  transferDate: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  notes?: string;
 }
 

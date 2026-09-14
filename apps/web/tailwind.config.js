@@ -4,32 +4,54 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Ocean Breeze Tosca Palette (#00C5CD, #00CED1, #20B2AA, #48D1CC, #40E0D0)
+        // Sapphire Frost Palette (Deep Sapphire, Royal Blue, Ice Frost Cyan, Obsidian Midnight)
         brand: {
-          50: "#e6faf9",
-          100: "#c0f4f2",
-          200: "#89eae6",
-          300: "#40E0D0", // Turquoise Mint
-          400: "#48D1CC", // Medium Turquoise
-          500: "#00CED1", // Dark Turquoise (Primary Accent)
-          600: "#00C5CD", // Deep Turquoise
-          700: "#20B2AA", // Light Sea Green (Hijau Tosca)
-          800: "#167a75",
-          900: "#0e4e4a",
-          950: "#072e2c",
+          50: "#f0f8ff",
+          100: "#e0f2fe",
+          200: "#bae6fd",
+          300: "#7dd3fc", // Iced Frost Cyan
+          400: "#38bdf8", // Vivid Frost Sky
+          500: "#0284c7", // Sapphire Blue Accent
+          600: "#2563eb", // Royal Sapphire Blue
+          700: "#1d4ed8", // Deep Royal
+          800: "#1e40af",
+          900: "#1e3a8a",
+          950: "#0d2040",
         },
         navy: {
-          800: "#0e3842",
-          850: "#0a2930",
-          900: "#061d22", // Deep Ocean Dark
-          950: "#031114", // Pitch Ocean Black
+          800: "#0f2347",
+          850: "#0a1936",
+          900: "#061226", // Deep Sapphire Obsidian Dark
+          950: "#030a17", // Pitch Midnight Frost Black
         },
-        tosca: {
-          light: "#40E0D0",
-          DEFAULT: "#00CED1",
-          medium: "#48D1CC",
-          sea: "#20B2AA",
-          dark: "#00C5CD",
+        // Frost Cyan override for teal utilities across the application
+        teal: {
+          50: "#f0f9ff",
+          100: "#e0f2fe",
+          200: "#bae6fd", // Frost Ice 200
+          300: "#7dd3fc", // Frost Ice 300
+          400: "#38bdf8", // Frost Sky 400
+          500: "#0284c7", // Sapphire 500
+          600: "#0369a1", // Deep Sapphire 600
+          700: "#075985",
+          800: "#0c4a6e",
+          900: "#082f49",
+          950: "#041c2e",
+        },
+        sapphire: {
+          frost: "#7dd3fc",
+          light: "#38bdf8",
+          DEFAULT: "#2563eb",
+          deep: "#1e40af",
+          dark: "#0f2347",
+        },
+        frost: {
+          50: "#f0f9ff",
+          100: "#e0f2fe",
+          200: "#bae6fd",
+          300: "#7dd3fc",
+          400: "#38bdf8",
+          500: "#0ea5e9",
         },
       },
       fontFamily: {

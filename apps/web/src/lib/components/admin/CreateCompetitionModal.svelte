@@ -1,6 +1,8 @@
 <script lang="ts">
   import { createCompetition, ageCategoriesStore } from "$lib/stores/futsal";
-  import type { Competition, CompetitionFormat, PointSystemRule, AgeCategory } from "$lib/types";
+  import type { Competition, CompetitionFormat, PointSystemRule, AgeCategory, SponsorItem } from "$lib/types";
+  import { defaultMockSponsors } from "$lib/mock-data";
+  import { resolveDirectImageUrl, uploadLogoFile } from "$lib/image-utils";
 
   export let onClose: () => void = () => {};
 
@@ -9,12 +11,72 @@
   let ageCategory: AgeCategory = "U16";
   let format: CompetitionFormat = "LEAGUE_SINGLE_ROUND";
   let pointSystem: PointSystemRule = "AAFI_3_2_1_0";
+  let tieBreakerPreset: "H2H_FIRST" | "GD_FIRST" | "FAIRPLAY_FIRST" = "H2H_FIRST";
   let maxTeams = 12;
   let venue = "GOR Sadurengas Paser";
   let startDate = "2026-08-01";
   let endDate = "2026-11-30";
   let description = "Kompetisi resmi liga pembinaan usia dini AAFI Paser Seri Terpusat Venue Netral.";
   let bannerUrl = "https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80";
+
+  // Branding & Sponsorship state
+  let competitionLogoUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4b/Lambang_Kabupaten_Paser.png/240px-Lambang_Kabupaten_Paser.png";
+  let organizerName = "Kreasi Event Paser";
+  let organizerLogoUrl = "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=200&auto=format&fit=crop&q=80";
+  let sponsorsList: SponsorItem[] = JSON.parse(JSON.stringify(defaultMockSponsors));
+
+  let newSponsorName = "";
+  let newSponsorCategory: SponsorItem["category"] = "MAIN";
+  let newSponsorLogoUrl = "";
+  let isUploading = false;
+
+  async function handleFileUpload(e: Event, targetType: "COMP_LOGO" | "ORG_LOGO" | "NEW_SPONSOR") {
+    const input = e.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+    const file = input.files[0];
+
+    try {
+      isUploading = true;
+      const uploadedUrl = await uploadLogoFile(file);
+      if (targetType === "COMP_LOGO") competitionLogoUrl = uploadedUrl;
+      else if (targetType === "ORG_LOGO") organizerLogoUrl = uploadedUrl;
+      else if (targetType === "NEW_SPONSOR") newSponsorLogoUrl = uploadedUrl;
+    } catch (err: any) {
+      alert("Gagal mengunggah file: " + (err?.message || "Kesalahan"));
+    } finally {
+      isUploading = false;
+      input.value = "";
+    }
+  }
+
+  function addSponsor() {
+    if (!newSponsorName.trim() || !newSponsorLogoUrl.trim()) return;
+    const catLabels: Record<string, string> = {
+      MAIN: "Main Sponsor",
+      CO_SPONSOR: "Co-Sponsor",
+      OFFICIAL_BALL: "Official Ball",
+      HYDRATION: "Hydration",
+      VENUE_SUPPORT: "Venue Support",
+      MEDIA_PARTNER: "Media Partner",
+      ORGANIZER: "Promotor & EO",
+    };
+    sponsorsList = [
+      ...sponsorsList,
+      {
+        id: "sp-" + Date.now(),
+        name: newSponsorName.trim(),
+        category: newSponsorCategory,
+        categoryLabel: catLabels[newSponsorCategory] || "Sponsor",
+        logoUrl: resolveDirectImageUrl(newSponsorLogoUrl.trim()),
+      },
+    ];
+    newSponsorName = "";
+    newSponsorLogoUrl = "";
+  }
+
+  function removeSponsor(id: string) {
+    sponsorsList = sponsorsList.filter(s => s.id !== id);
+  }
 
   let isSubmitting = false;
 
@@ -23,6 +85,13 @@
 
     isSubmitting = true;
 
+    const tieBreakerOrder =
+      tieBreakerPreset === "H2H_FIRST"
+        ? ["H2H", "GD", "GF", "FAIRPLAY"]
+        : tieBreakerPreset === "GD_FIRST"
+        ? ["GD", "GF", "H2H", "FAIRPLAY"]
+        : ["H2H", "FAIRPLAY", "GD", "GF"];
+
     const newComp: Competition = {
       id: "comp-" + Date.now(),
       title: title.trim(),
@@ -30,6 +99,7 @@
       ageCategory,
       format,
       pointSystem,
+      tieBreakerOrder,
       maxTeams: Number(maxTeams) || 12,
       enrolledTeamIds: [],
       status: "REGISTRATION_OPEN",
@@ -37,7 +107,11 @@
       endDate: endDate || "2026-11-30",
       venue: venue.trim() || "GOR Futsal Nasional",
       description: description.trim(),
-      bannerUrl: bannerUrl || "https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80",
+      bannerUrl: resolveDirectImageUrl(bannerUrl) || "https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80",
+      competitionLogoUrl: resolveDirectImageUrl(competitionLogoUrl.trim()),
+      organizerName: organizerName.trim(),
+      organizerLogoUrl: resolveDirectImageUrl(organizerLogoUrl.trim()),
+      sponsors: sponsorsList.map(s => ({ ...s, logoUrl: resolveDirectImageUrl(s.logoUrl) })),
     };
 
     createCompetition(newComp);
@@ -145,6 +219,19 @@
         </div>
       </div>
 
+      <!-- Tie-breaker Rule Selector -->
+      <div>
+        <label class="font-bold text-teal-200 block mb-1">Prioritas Penentuan Jika Poin Sama (Tie-Breaker) *</label>
+        <select 
+          bind:value={tieBreakerPreset}
+          class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2 text-brand-300 font-bold focus:outline-none focus:border-brand-400"
+        >
+          <option value="H2H_FIRST">1. Head-to-Head ➔ 2. Selisih Gol ➔ 3. Produktivitas Gol ➔ 4. Fair Play (Standar FIFA/AFC)</option>
+          <option value="GD_FIRST">1. Selisih Gol ➔ 2. Produktivitas Gol ➔ 3. Head-to-Head ➔ 4. Fair Play (Standar Klasik)</option>
+          <option value="FAIRPLAY_FIRST">1. Head-to-Head ➔ 2. Skor Fair Play ➔ 3. Selisih Gol ➔ 4. Produktivitas Gol</option>
+        </select>
+      </div>
+
       <div>
         <label class="font-bold text-teal-200 block mb-1">Venue / GOR Utama *</label>
         <input 
@@ -175,13 +262,129 @@
         </div>
       </div>
 
-      <div>
-        <label class="font-bold text-teal-200 block mb-1">Deskripsi Singkat Regulasi</label>
-        <textarea 
-          bind:value={description}
-          rows="2"
-          class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-brand-400"
-        ></textarea>
+      <!-- Branding & Logo Kompetisi Section -->
+      <div class="border-t border-brand-500/15 pt-3 space-y-3">
+        <h3 class="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+          <span>🎨</span> Branding Logo, Promotor EO & Sponsor Resmi DSP
+        </h3>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-bold text-teal-200 block text-xs">Logo Kompetisi (Kanan Atas DSP) *</label>
+              <label class="text-[10px] text-amber-300 hover:text-white cursor-pointer underline font-bold">
+                📁 Upload PC
+                <input type="file" accept="image/*" class="hidden" on:change={(e) => handleFileUpload(e, 'COMP_LOGO')} />
+              </label>
+            </div>
+            <div class="flex items-center space-x-2">
+              <input 
+                type="text" 
+                bind:value={competitionLogoUrl}
+                on:blur={() => competitionLogoUrl = resolveDirectImageUrl(competitionLogoUrl)}
+                placeholder="https://.../logo.png atau link Google Drive"
+                class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2 text-white text-[11px] focus:outline-none focus:border-brand-400"
+              />
+              {#if competitionLogoUrl}
+                <img src={resolveDirectImageUrl(competitionLogoUrl)} referrerpolicy="no-referrer" alt="Logo" class="w-8 h-8 rounded-lg object-contain bg-white/10 p-0.5 border border-brand-500/30 shrink-0" />
+              {/if}
+            </div>
+          </div>
+
+          <div>
+            <label class="font-bold text-teal-200 block mb-1">Nama Promotor / Event Organizer (EO) *</label>
+            <input 
+              type="text" 
+              bind:value={organizerName}
+              placeholder="Contoh: Kreasi Event Paser"
+              class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2 text-white text-[11px] focus:outline-none focus:border-brand-400"
+            />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-bold text-teal-200 block text-xs">Logo Promotor / EO (URL Gambar)</label>
+            <label class="text-[10px] text-amber-300 hover:text-white cursor-pointer underline font-bold">
+              📁 Upload PC
+              <input type="file" accept="image/*" class="hidden" on:change={(e) => handleFileUpload(e, 'ORG_LOGO')} />
+            </label>
+          </div>
+          <div class="flex items-center space-x-2">
+            <input 
+              type="text" 
+              bind:value={organizerLogoUrl}
+              on:blur={() => organizerLogoUrl = resolveDirectImageUrl(organizerLogoUrl)}
+              placeholder="https://.../logo-eo.png atau link Google Drive"
+              class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2 text-white text-[11px] focus:outline-none focus:border-brand-400"
+            />
+            {#if organizerLogoUrl}
+              <img src={resolveDirectImageUrl(organizerLogoUrl)} referrerpolicy="no-referrer" alt="EO Logo" class="w-8 h-8 rounded-lg object-contain bg-white p-0.5 border border-brand-500/30 shrink-0" />
+            {/if}
+          </div>
+        </div>
+
+        <!-- Sponsor List Manager -->
+        <div class="bg-navy-900/60 p-3 rounded-2xl border border-brand-500/20 space-y-2">
+          <label class="font-bold text-teal-200 block text-[11px]">Daftar Sponsor Resmi di Footer DSP ({sponsorsList.length} Terdaftar):</label>
+          
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {#each sponsorsList as sp}
+              <div class="p-2 rounded-xl bg-navy-950/80 border border-brand-500/20 flex items-center justify-between gap-1 text-[10px]">
+                <div class="flex items-center space-x-1.5 truncate">
+                  <img src={sp.logoUrl} alt={sp.name} class="w-5 h-5 rounded object-contain bg-white p-0.5 shrink-0" />
+                  <div class="truncate">
+                    <div class="font-bold text-white truncate">{sp.name}</div>
+                    <div class="text-[8px] text-teal-300/60">{sp.categoryLabel || sp.category}</div>
+                  </div>
+                </div>
+                <button 
+                  type="button" 
+                  on:click={() => removeSponsor(sp.id)}
+                  class="text-rose-400 hover:text-rose-300 font-bold px-1"
+                >✕</button>
+              </div>
+            {/each}
+          </div>
+
+          <!-- Add Sponsor Form -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-brand-500/10">
+            <input 
+              type="text" 
+              bind:value={newSponsorName}
+              placeholder="Nama Sponsor (ex: Specs)" 
+              class="bg-navy-950 border border-brand-500/20 rounded-lg px-2.5 py-1.5 text-white text-[10px]"
+            />
+            <input 
+              type="url" 
+              bind:value={newSponsorLogoUrl}
+              placeholder="Logo URL Sponsor" 
+              class="bg-navy-950 border border-brand-500/20 rounded-lg px-2.5 py-1.5 text-white text-[10px]"
+            />
+            <div class="flex space-x-1">
+              <select 
+                bind:value={newSponsorCategory}
+                class="bg-navy-950 border border-brand-500/20 rounded-lg px-2 py-1.5 text-brand-300 font-bold text-[9.5px] flex-1"
+              >
+                <option value="MAIN">Main Sponsor</option>
+                <option value="CO_SPONSOR">Co-Sponsor</option>
+                <option value="OFFICIAL_BALL">Official Ball</option>
+                <option value="HYDRATION">Hydration</option>
+                <option value="VENUE_SUPPORT">Venue</option>
+                <option value="MEDIA_PARTNER">Media Partner</option>
+                <option value="ORGANIZER">Promotor/EO</option>
+              </select>
+              <button 
+                type="button" 
+                on:click={addSponsor}
+                class="px-2.5 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-navy-950 font-bold text-[10px] shrink-0"
+              >
+                + Tambah
+              </button>
+            </div>
+          </div>
+        </div>
+
       </div>
 
       <div class="flex justify-end space-x-2 pt-4 border-t border-brand-500/15">

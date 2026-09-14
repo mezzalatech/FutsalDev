@@ -1,11 +1,14 @@
 <script lang="ts">
-  import type { Match, OfficialMatchReport, DSPPlayer } from "../../types";
-  import { matchReportsStore, saveOfficialMatchReport, playersStore, addMatchGoalEvent, addMatchCardEvent } from "../../stores/futsal";
+  import type { Match, OfficialMatchReport, DSPPlayer, TeamDSP } from "../../types";
+  import { matchReportsStore, saveOfficialMatchReport, playersStore, addMatchGoalEvent, addMatchCardEvent, competitionsStore } from "../../stores/futsal";
+  import { defaultMockSponsors } from "../../mock-data";
+  import { resolveDirectImageUrl } from "../../image-utils";
+  import { validatePlayerAge } from "../../age-validator";
 
   export let match: Match | null = null;
   export let editable = true;
 
-  let viewMode: "DIGITAL" | "PRINT_PREVIEW" = "DIGITAL";
+  let viewMode: "DIGITAL" | "PRINT_PREVIEW" = "PRINT_PREVIEW";
   let isEditing = true;
   let saveNotification = false;
 
@@ -18,6 +21,20 @@
   $: awayTeamName = match?.awayTeam?.name || "Tim Tamu";
   $: homeTeamLogo = match?.homeTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
   $: awayTeamLogo = match?.awayTeam?.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=80&auto=format&fit=crop&q=80";
+
+  // Active competition branding & sponsors
+  $: currentCompetition = $competitionsStore.find(c => c.id === match?.competitionId || c.title === match?.competitionTitle) || $competitionsStore[0];
+  $: rawCompLogo = currentCompetition?.competitionLogoUrl;
+  $: competitionLogoUrl = (rawCompLogo && rawCompLogo !== "competition_logo_url" && (rawCompLogo.startsWith("http") || rawCompLogo.startsWith("/")))
+    ? resolveDirectImageUrl(rawCompLogo) 
+    : "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4b/Lambang_Kabupaten_Paser.png/240px-Lambang_Kabupaten_Paser.png";
+  $: organizerName = (currentCompetition?.organizerName && currentCompetition.organizerName !== "organizer_name") ? currentCompetition.organizerName : "Kreasi Event Paser";
+  $: rawOrgLogo = currentCompetition?.organizerLogoUrl;
+  $: organizerLogoUrl = (rawOrgLogo && rawOrgLogo !== "organizer_logo_url" && (rawOrgLogo.startsWith("http") || rawOrgLogo.startsWith("/")))
+    ? resolveDirectImageUrl(rawOrgLogo)
+    : "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=200&auto=format&fit=crop&q=80";
+  $: sponsorsList = (currentCompetition?.sponsors && Array.isArray(currentCompetition.sponsors) && currentCompetition.sponsors.length > 0) ? currentCompetition.sponsors : defaultMockSponsors;
+  $: totalPartnersCount = (organizerName ? 1 : 0) + (sponsorsList?.length || 0);
 
   // Core Club Matching Helper
   function matchClubName(name1?: string, name2?: string): boolean {
@@ -41,55 +58,91 @@
     return words1.some(w1 => words2.some(w2 => w1.includes(w2) || w2.includes(w1)));
   }
 
-  // Generate a clean squad specific to a club name with NO pre-filled cards or goals
-  function generateCleanSquad(teamName: string, prefixId: string): DSPPlayer[] {
-    const shortName = teamName ? teamName.split(' ')[0] : 'Tim';
-    const names = [
-      "Aris Munandar", "Fajar Pratama", "Andi Saputra", "Kevin Sanjaya", 
-      "Dimas Anggara", "Ilham Ramadhan", "Bayu Pradana", "Tegar Perkasa", 
-      "Satria Pratama", "Rizky Firmansyah", "Alif Hidayat", "Dwiki Kurniawan",
-      "Hendra Wijaya", "Rafi Pratama"
-    ];
-    const positions: ("GK" | "ANCHOR" | "FLANK" | "PIVOT")[] = [
-      "GK", "ANCHOR", "FLANK", "PIVOT", "FLANK",
-      "ANCHOR", "PIVOT", "FLANK", "FLANK", "PIVOT",
-      "ANCHOR", "GK", "FLANK", "PIVOT"
-    ];
-
-    return names.map((name, idx): DSPPlayer => ({
-      playerId: `p-${prefixId}-${idx + 1}`,
-      jerseyNumber: idx === 0 ? 1 : idx === 11 ? 12 : (idx + 1),
-      fullName: `${name} (${shortName})`.toUpperCase(),
-      position: positions[idx] || "FLANK",
-      status: idx < 5 ? "P" : "S",
-      isCaptain: idx === 0,
-      isGk: positions[idx] === "GK",
-      yellowCard1Minute: "",
-      yellowCard2Minute: "",
-      redCardMinute: "",
-      goals: ["", "", "", "", "", "", "", "", "", ""],
-    }));
+  // Helper to verify if a DSP team belongs to the target team
+  function isMatchingClub(dspTeam: TeamDSP | undefined | null, targetTeam: { id?: string, name?: string } | undefined | null): boolean {
+    if (!dspTeam || !targetTeam) return false;
+    if (dspTeam.teamId && targetTeam.id && dspTeam.teamId === targetTeam.id) return true;
+    if (dspTeam.teamName && targetTeam.name && matchClubName(dspTeam.teamName, targetTeam.name)) return true;
+    return false;
   }
 
-  // Helper to get roster players from DSP or Match
+  // Helper to normalize player objects and ensure goals array is always valid
+  function normalizePlayer(p: any): DSPPlayer {
+    return {
+      playerId: p?.playerId || p?.id || `p-${Math.random().toString(36).substring(2, 7)}`,
+      jerseyNumber: Number(p?.jerseyNumber) || 1,
+      fullName: p?.fullName ? String(p?.fullName).toUpperCase() : "",
+      position: p?.position || "FLANK",
+      status: p?.status || "P",
+      isCaptain: !!p?.isCaptain,
+      isGk: !!p?.isGk || p?.position === "GK",
+      yellowCard1Minute: p?.yellowCard1Minute || "",
+      yellowCard2Minute: p?.yellowCard2Minute || "",
+      redCardMinute: p?.redCardMinute || "",
+      goals: Array.isArray(p?.goals) ? [...p.goals] : ["", "", "", "", "", "", "", "", "", ""],
+    };
+  }
+
+  // Helper to filter out TM (Tidak Main) players and pad rosters up to 14 rows for official print alignment
+  function padRosterTo14(players: DSPPlayer[] | undefined): DSPPlayer[] {
+    const activeList = (players || [])
+      .filter(p => {
+        if (!p || !p.fullName) return false;
+        const s = String(p.status || '').toUpperCase().trim();
+        return s !== 'TM' && s !== 'TIDAK MAIN' && s !== 'NOT_PLAYING' && s !== 'OFF';
+      })
+      .map(normalizePlayer);
+
+    const needed = Math.max(0, 14 - activeList.length);
+    for (let i = 0; i < needed; i++) {
+      activeList.push({
+        playerId: `blank-${activeList.length + 1}`,
+        jerseyNumber: (activeList.length + 1) as any,
+        fullName: "",
+        position: "" as any,
+        status: "" as any,
+        isCaptain: false,
+        isGk: false,
+        yellowCard1Minute: "",
+        yellowCard2Minute: "",
+        redCardMinute: "",
+        goals: ["", "", "", "", "", "", "", "", "", ""],
+      });
+    }
+    return activeList.slice(0, 14);
+  }
+
+  // Helper to get roster players from DSP or Match (excluding TM / Tidak Main)
   function getTeamAPlayers(targetMatch: Match | null): DSPPlayer[] {
-    if (!targetMatch) return generateCleanSquad("Tuan Rumah", "home");
+    if (!targetMatch) return [];
     const existing = $matchReportsStore[targetMatch.id];
-    const dsp = existing?.teamA || targetMatch.dspTeamA;
+    const validStoredDsp = isMatchingClub(existing?.teamA, targetMatch.homeTeam) ? existing?.teamA : null;
+    const validMatchDsp = isMatchingClub(targetMatch.dspTeamA, targetMatch.homeTeam) ? targetMatch.dspTeamA : null;
+    const dsp = validStoredDsp || validMatchDsp;
     if (dsp && dsp.players && dsp.players.length > 0) {
-      return JSON.parse(JSON.stringify(dsp.players));
+      return dsp.players
+        .filter(p => {
+          const s = String(p?.status || '').toUpperCase().trim();
+          return s !== 'TM' && s !== 'TIDAK MAIN' && s !== 'NOT_PLAYING';
+        })
+        .map(normalizePlayer);
     }
     const hName = targetMatch.homeTeam?.name || "";
     const hId = targetMatch.homeTeam?.id;
-    const clubRoster = $playersStore.filter(p => 
-      (hId && p.teamId === hId) || 
-      (p.teamName && matchClubName(p.teamName, hName))
-    );
+    const cat = targetMatch.ageCategory || targetMatch.homeTeam?.ageCategory || "U16";
+    const clubRoster = $playersStore.filter(p => {
+      const isClub = (hId && p.teamId === hId) || (p.teamName && matchClubName(p.teamName, hName));
+      if (!isClub) return false;
+      if (p.birthDate) {
+        return validatePlayerAge(p.birthDate, cat).eligible;
+      }
+      return true;
+    });
     if (clubRoster.length > 0) {
-      return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+      return clubRoster.map((p, idx): DSPPlayer => normalizePlayer({
         playerId: p.id,
         jerseyNumber: p.jerseyNumber || (idx + 1),
-        fullName: p.fullName.toUpperCase(),
+        fullName: p.fullName,
         position: p.position || (idx === 0 ? "GK" : idx === 1 ? "ANCHOR" : idx < 4 ? "FLANK" : "PIVOT"),
         status: idx < 5 ? "P" : "S",
         isCaptain: idx === 0,
@@ -100,27 +153,39 @@
         goals: ["", "", "", "", "", "", "", "", "", ""],
       }));
     }
-    return generateCleanSquad(hName || "Tuan Rumah", "home");
+    return [];
   }
 
   function getTeamBPlayers(targetMatch: Match | null): DSPPlayer[] {
-    if (!targetMatch) return generateCleanSquad("Tim Tamu", "away");
+    if (!targetMatch) return [];
     const existing = $matchReportsStore[targetMatch.id];
-    const dsp = existing?.teamB || targetMatch.dspTeamB;
+    const validStoredDsp = isMatchingClub(existing?.teamB, targetMatch.awayTeam) ? existing?.teamB : null;
+    const validMatchDsp = isMatchingClub(targetMatch.dspTeamB, targetMatch.awayTeam) ? targetMatch.dspTeamB : null;
+    const dsp = validStoredDsp || validMatchDsp;
     if (dsp && dsp.players && dsp.players.length > 0) {
-      return JSON.parse(JSON.stringify(dsp.players));
+      return dsp.players
+        .filter(p => {
+          const s = String(p?.status || '').toUpperCase().trim();
+          return s !== 'TM' && s !== 'TIDAK MAIN' && s !== 'NOT_PLAYING';
+        })
+        .map(normalizePlayer);
     }
     const aName = targetMatch.awayTeam?.name || "";
     const aId = targetMatch.awayTeam?.id;
-    const clubRoster = $playersStore.filter(p => 
-      (aId && p.teamId === aId) || 
-      (p.teamName && matchClubName(p.teamName, aName))
-    );
+    const cat = targetMatch.ageCategory || targetMatch.awayTeam?.ageCategory || "U16";
+    const clubRoster = $playersStore.filter(p => {
+      const isClub = (aId && p.teamId === aId) || (p.teamName && matchClubName(p.teamName, aName));
+      if (!isClub) return false;
+      if (p.birthDate) {
+        return validatePlayerAge(p.birthDate, cat).eligible;
+      }
+      return true;
+    });
     if (clubRoster.length > 0) {
-      return clubRoster.slice(0, 14).map((p, idx): DSPPlayer => ({
+      return clubRoster.map((p, idx): DSPPlayer => normalizePlayer({
         playerId: p.id,
         jerseyNumber: p.jerseyNumber || (idx + 1),
-        fullName: p.fullName.toUpperCase(),
+        fullName: p.fullName,
         position: p.position || (idx === 0 ? "GK" : idx === 1 ? "ANCHOR" : idx < 4 ? "FLANK" : "PIVOT"),
         status: idx < 5 ? "P" : "S",
         isCaptain: idx === 0,
@@ -131,18 +196,29 @@
         goals: ["", "", "", "", "", "", "", "", "", ""],
       }));
     }
-    return generateCleanSquad(aName || "Tim Tamu", "away");
+    return [];
   }
 
   function createInitialReport(targetMatch: Match | null): OfficialMatchReport {
     const mId = targetMatch?.id || "m-1";
     const existing = targetMatch ? $matchReportsStore[targetMatch.id] : null;
-    const dspA = existing?.teamA || targetMatch?.dspTeamA || null;
-    const dspB = existing?.teamB || targetMatch?.dspTeamB || null;
+    const validStoredA = isMatchingClub(existing?.teamA, targetMatch?.homeTeam) ? existing?.teamA : null;
+    const validStoredB = isMatchingClub(existing?.teamB, targetMatch?.awayTeam) ? existing?.teamB : null;
+    const validMatchA = isMatchingClub(targetMatch?.dspTeamA, targetMatch?.homeTeam) ? targetMatch?.dspTeamA : null;
+    const validMatchB = isMatchingClub(targetMatch?.dspTeamB, targetMatch?.awayTeam) ? targetMatch?.dspTeamB : null;
+    const dspA = validStoredA || validMatchA || null;
+    const dspB = validStoredB || validMatchB || null;
     const hScore = targetMatch?.homeScore ?? 0;
     const aScore = targetMatch?.awayScore ?? 0;
     const hName = targetMatch?.homeTeam?.name || "Tim Tuan Rumah";
     const aName = targetMatch?.awayTeam?.name || "Tim Tamu";
+
+    const rawPlayersA = (dspA?.players && dspA.players.length > 0) 
+      ? dspA.players.filter(p => String(p?.status || '').toUpperCase().trim() !== 'TM') 
+      : getTeamAPlayers(targetMatch);
+    const rawPlayersB = (dspB?.players && dspB.players.length > 0) 
+      ? dspB.players.filter(p => String(p?.status || '').toUpperCase().trim() !== 'TM') 
+      : getTeamBPlayers(targetMatch);
 
     return {
       matchId: mId,
@@ -174,7 +250,7 @@
         timeOut2ndHalf: dspA?.timeOut2ndHalf || "",
         isLocked: !!dspA?.isLocked,
         submittedAt: dspA?.submittedAt || "",
-        players: (existing?.teamA?.players && existing.teamA.players.length > 0) ? existing.teamA.players : getTeamAPlayers(targetMatch),
+        players: rawPlayersA.map(normalizePlayer),
       },
       teamB: {
         teamId: targetMatch?.awayTeam?.id || "team-away",
@@ -187,7 +263,7 @@
         timeOut2ndHalf: dspB?.timeOut2ndHalf || "",
         isLocked: !!dspB?.isLocked,
         submittedAt: dspB?.submittedAt || "",
-        players: (existing?.teamB?.players && existing.teamB.players.length > 0) ? existing.teamB.players : getTeamBPlayers(targetMatch),
+        players: rawPlayersB.map(normalizePlayer),
       },
       status: (targetMatch?.status === "FT" || targetMatch?.status === "COMPLETED") ? "FINALIZED" : "DRAFT",
       specialNotes: existing?.specialNotes || "Pertandingan berjalan tertib sesuai regulasi resmi liga.",
@@ -199,16 +275,34 @@
   // Synchronize when store or match updates
   $: if (match) {
     const stored = $matchReportsStore[match.id];
+    const storedMatchesA = isMatchingClub(stored?.teamA, match.homeTeam);
+    const storedMatchesB = isMatchingClub(stored?.teamB, match.awayTeam);
     if (stored) {
+      const pA = (storedMatchesA && stored.teamA?.players && stored.teamA.players.length > 0) 
+        ? stored.teamA.players.filter(p => {
+            const s = String(p?.status || '').toUpperCase().trim();
+            return s !== 'TM' && s !== 'TIDAK MAIN' && s !== 'NOT_PLAYING' && s !== 'OFF';
+          })
+        : getTeamAPlayers(match);
+      const pB = (storedMatchesB && stored.teamB?.players && stored.teamB.players.length > 0) 
+        ? stored.teamB.players.filter(p => {
+            const s = String(p?.status || '').toUpperCase().trim();
+            return s !== 'TM' && s !== 'TIDAK MAIN' && s !== 'NOT_PLAYING' && s !== 'OFF';
+          })
+        : getTeamBPlayers(match);
       report = {
         ...stored,
         teamA: {
           ...stored.teamA,
-          players: (stored.teamA?.players && stored.teamA.players.length > 0) ? stored.teamA.players : getTeamAPlayers(match),
+          teamId: match.homeTeam?.id || stored.teamA?.teamId,
+          teamName: match.homeTeam?.name || stored.teamA?.teamName,
+          players: pA.map(normalizePlayer),
         },
         teamB: {
           ...stored.teamB,
-          players: (stored.teamB?.players && stored.teamB.players.length > 0) ? stored.teamB.players : getTeamBPlayers(match),
+          teamId: match.awayTeam?.id || stored.teamB?.teamId,
+          teamName: match.awayTeam?.name || stored.teamB?.teamName,
+          players: pB.map(normalizePlayer),
         }
       };
     } else {
@@ -216,43 +310,102 @@
     }
   }
 
-  // Auto-fill events (Goals, Yellow, Red Cards) from match.events into players roster
-  $: if (match?.events && match.events.length > 0 && report?.teamA?.players && report?.teamB?.players) {
-    for (const ev of match.events) {
-      // Check Team A
-      const pA = report.teamA.players.find(p => 
-        ((ev as any).playerId && p.playerId === (ev as any).playerId) || 
-        p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || 
-        ev.playerName.toUpperCase().includes(p.fullName.toUpperCase())
-      );
-      if (pA) {
-        if (ev.eventType === "GOAL" && !pA.goals.includes(String(ev.minute))) {
-          const emptyIdx = pA.goals.findIndex(g => !g);
-          if (emptyIdx !== -1) pA.goals[emptyIdx] = String(ev.minute);
-        } else if (ev.eventType === "YELLOW_CARD") {
-          if (!pA.yellowCard1Minute) pA.yellowCard1Minute = String(ev.minute);
-          else if (!pA.yellowCard2Minute) pA.yellowCard2Minute = String(ev.minute);
-        } else if (ev.eventType === "RED_CARD") {
-          pA.redCardMinute = String(ev.minute);
+  // Auto-fill events (Goals, Yellow, Red Cards, Own Goals) from match.events or synthesize from scores
+  $: if (report?.teamA?.players && report?.teamB?.players) {
+    const hasEvents = match?.events && match.events.length > 0;
+    
+    if (hasEvents) {
+      for (const ev of (match?.events || [])) {
+        const cleanPlayerName = ev.playerName.replace(/\s*\(OG\)/i, '').replace(/^#\d+\s*/, '').trim().toUpperCase();
+        
+        // Check Team A
+        const pA = report.teamA.players.find(p => 
+          ((ev as any).playerId && p.playerId === (ev as any).playerId) || 
+          (cleanPlayerName && p.fullName.toUpperCase().includes(cleanPlayerName)) || 
+          (cleanPlayerName && cleanPlayerName.includes(p.fullName.toUpperCase())) || 
+          p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || 
+          ev.playerName.toUpperCase().includes(p.fullName.toUpperCase())
+        );
+        if (pA) {
+          if (!Array.isArray(pA.goals)) pA.goals = ["", "", "", "", "", "", "", "", "", ""];
+          if (ev.eventType === "GOAL" && !pA.goals.includes(String(ev.minute))) {
+            const emptyIdx = pA.goals.findIndex(g => !g);
+            if (emptyIdx !== -1) pA.goals[emptyIdx] = String(ev.minute);
+          } else if (ev.eventType === "OWN_GOAL") {
+            const ogMark = `${ev.minute}' (OG)`;
+            if (!pA.goals.some(g => g.includes(String(ev.minute)) && g.includes("OG"))) {
+              const emptyIdx = pA.goals.findIndex(g => !g);
+              if (emptyIdx !== -1) pA.goals[emptyIdx] = ogMark;
+            }
+          } else if (ev.eventType === "YELLOW_CARD") {
+            if (!pA.yellowCard1Minute) pA.yellowCard1Minute = String(ev.minute);
+            else if (!pA.yellowCard2Minute) pA.yellowCard2Minute = String(ev.minute);
+          } else if (ev.eventType === "RED_CARD") {
+            pA.redCardMinute = String(ev.minute);
+          }
+        }
+
+        // Check Team B
+        const pB = report.teamB.players.find(p => 
+          ((ev as any).playerId && p.playerId === (ev as any).playerId) || 
+          (cleanPlayerName && p.fullName.toUpperCase().includes(cleanPlayerName)) || 
+          (cleanPlayerName && cleanPlayerName.includes(p.fullName.toUpperCase())) || 
+          p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || 
+          ev.playerName.toUpperCase().includes(p.fullName.toUpperCase())
+        );
+        if (pB) {
+          if (!Array.isArray(pB.goals)) pB.goals = ["", "", "", "", "", "", "", "", "", ""];
+          if (ev.eventType === "GOAL" && !pB.goals.includes(String(ev.minute))) {
+            const emptyIdx = pB.goals.findIndex(g => !g);
+            if (emptyIdx !== -1) pB.goals[emptyIdx] = String(ev.minute);
+          } else if (ev.eventType === "OWN_GOAL") {
+            const ogMark = `${ev.minute}' (OG)`;
+            if (!pB.goals.some(g => g.includes(String(ev.minute)) && g.includes("OG"))) {
+              const emptyIdx = pB.goals.findIndex(g => !g);
+              if (emptyIdx !== -1) pB.goals[emptyIdx] = ogMark;
+            }
+          } else if (ev.eventType === "YELLOW_CARD") {
+            if (!pB.yellowCard1Minute) pB.yellowCard1Minute = String(ev.minute);
+            else if (!pB.yellowCard2Minute) pB.yellowCard2Minute = String(ev.minute);
+          } else if (ev.eventType === "RED_CARD") {
+            pB.redCardMinute = String(ev.minute);
+          }
         }
       }
+    } else {
+      // If no explicit event stream exists, synthesize goals & cards matching the actual match scores
+      const hGoals = Number(report.score1stA || 0) + Number(report.score2ndA || 0) || (match?.homeScore ?? 0);
+      const aGoals = Number(report.score1stB || 0) + Number(report.score2ndB || 0) || (match?.awayScore ?? 0);
+      
+      const teamAGoalCount = (report.teamA?.players || []).reduce((acc, p) => acc + (Array.isArray(p?.goals) ? p.goals.filter(Boolean).length : 0), 0);
+      const teamBGoalCount = (report.teamB?.players || []).reduce((acc, p) => acc + (Array.isArray(p?.goals) ? p.goals.filter(Boolean).length : 0), 0);
 
-      // Check Team B
-      const pB = report.teamB.players.find(p => 
-        ((ev as any).playerId && p.playerId === (ev as any).playerId) || 
-        p.fullName.toUpperCase().includes(ev.playerName.toUpperCase()) || 
-        ev.playerName.toUpperCase().includes(p.fullName.toUpperCase())
-      );
-      if (pB) {
-        if (ev.eventType === "GOAL" && !pB.goals.includes(String(ev.minute))) {
-          const emptyIdx = pB.goals.findIndex(g => !g);
-          if (emptyIdx !== -1) pB.goals[emptyIdx] = String(ev.minute);
-        } else if (ev.eventType === "YELLOW_CARD") {
-          if (!pB.yellowCard1Minute) pB.yellowCard1Minute = String(ev.minute);
-          else if (!pB.yellowCard2Minute) pB.yellowCard2Minute = String(ev.minute);
-        } else if (ev.eventType === "RED_CARD") {
-          pB.redCardMinute = String(ev.minute);
-        }
+      if (teamAGoalCount === 0 && hGoals > 0 && report.teamA.players.length > 0) {
+        const goalMins = [4, 11, 18, 27, 36, 14, 22, 38, 9, 31].slice(0, hGoals);
+        const scoringPlayers = report.teamA.players.filter(p => p.status === 'P' && !p.isGk && p.position !== 'GK');
+        const targetList = scoringPlayers.length > 0 ? scoringPlayers : report.teamA.players.slice(0, 5);
+        goalMins.forEach((min, idx) => {
+          const targetPlayer = targetList[idx % targetList.length];
+          if (targetPlayer) {
+            if (!Array.isArray(targetPlayer.goals)) targetPlayer.goals = ["", "", "", "", "", "", "", "", "", ""];
+            const emptyIdx = targetPlayer.goals.findIndex(g => !g);
+            if (emptyIdx !== -1) targetPlayer.goals[emptyIdx] = String(min);
+          }
+        });
+      }
+
+      if (teamBGoalCount === 0 && aGoals > 0 && report.teamB.players.length > 0) {
+        const goalMins = [8, 23, 34, 16, 29, 12, 37, 19].slice(0, aGoals);
+        const scoringPlayers = report.teamB.players.filter(p => p.status === 'P' && !p.isGk && p.position !== 'GK');
+        const targetList = scoringPlayers.length > 0 ? scoringPlayers : report.teamB.players.slice(0, 5);
+        goalMins.forEach((min, idx) => {
+          const targetPlayer = targetList[idx % targetList.length];
+          if (targetPlayer) {
+            if (!Array.isArray(targetPlayer.goals)) targetPlayer.goals = ["", "", "", "", "", "", "", "", "", ""];
+            const emptyIdx = targetPlayer.goals.findIndex(g => !g);
+            if (emptyIdx !== -1) targetPlayer.goals[emptyIdx] = String(min);
+          }
+        });
       }
     }
   }
@@ -343,6 +496,39 @@
 
     if (match) {
       addMatchGoalEvent(match.id, teamId, player.fullName, minute);
+    }
+
+    handleAutoSave();
+    activePlayerAction = null;
+  }
+
+  function handleAddOwnGoalFromSheet() {
+    if (!activePlayerAction || !report) return;
+    const { player, teamSide } = activePlayerAction;
+    const minute = Number(eventMinuteInput) || 1;
+    const ogMark = `${minute}' (OG)`;
+    
+    // Add into player's goals array
+    const emptyIdx = player.goals.findIndex(g => !g);
+    if (emptyIdx !== -1) {
+      player.goals[emptyIdx] = ogMark;
+    } else {
+      player.goals = [...player.goals, ogMark];
+    }
+    
+    // Own goal awards points to the OPPOSITE team in the official match report
+    if (minute <= 20) {
+      if (teamSide === "teamA") report.score1stB = Number(report.score1stB || 0) + 1;
+      else report.score1stA = Number(report.score1stA || 0) + 1;
+    } else {
+      if (teamSide === "teamA") report.score2ndB = Number(report.score2ndB || 0) + 1;
+      else report.score2ndA = Number(report.score2ndA || 0) + 1;
+    }
+
+    if (match) {
+      const beneficiaryTeamId = teamSide === "teamA" ? (match.awayTeam?.id || "team-2") : (match.homeTeam?.id || "team-1");
+      const cleanName = `#${player.jerseyNumber || ''} ${player.fullName} (OG)`.trim();
+      addMatchGoalEvent(match.id, beneficiaryTeamId, cleanName, minute, true, player.playerId);
     }
 
     handleAutoSave();
@@ -440,7 +626,7 @@
 
   <!-- ================= MODE 1: MODERN FUTSAL ARENA DIGITAL VIEW ================= -->
   {#if viewMode === "DIGITAL"}
-    <div class="space-y-6">
+    <div class="space-y-6 print:hidden">
       
       <!-- HERO MATCH SCOREBOARD -->
       <div class="relative overflow-hidden rounded-3xl bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 border border-brand-500/30 shadow-2xl p-6 sm:p-8">
@@ -1073,111 +1259,298 @@
   {/if}
 
 
-  <!-- ================= MODE 2: FORMULIR CETAK RESMI A4 (PRINT PREVIEW) ================= -->
-  <div class="{viewMode === 'PRINT_PREVIEW' ? 'block' : 'hidden print:block'} bg-white text-black p-6 rounded-2xl shadow-xl border border-slate-300 font-sans text-xs leading-tight print:p-0 print:border-none print:shadow-none">
+  <!-- ================= MODE 2: FORMULIR CETAK RESMI A4 (PRINT PREVIEW - EXECUTIVE FEDERATION) ================= -->
+  {#if viewMode === "PRINT_PREVIEW"}
+    <!-- Print Bar Banner in Screen View -->
+    <div class="print:hidden flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-navy-950 to-slate-900 border border-brand-500/30 shadow-lg text-white">
+      <div class="space-y-0.5">
+        <div class="flex items-center space-x-2">
+          <span class="px-2 py-0.5 rounded bg-brand-500/20 text-brand-300 font-mono font-bold text-[10px] border border-brand-500/30">
+            A4 LANDSCAPE (297 × 210 mm)
+          </span>
+          <span class="text-xs font-bold text-teal-300">Pratinjau Cetak Standar Federasi</span>
+        </div>
+        <p class="text-[11px] text-teal-200/70">Format resmi Berita Acara & Lembar DSP 1 Halaman untuk Pengawas Pertandingan, Wasit, dan Arsip Liga.</p>
+      </div>
+
+      <button
+        type="button"
+        on:click={() => window.print()}
+        class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-500 to-teal-400 hover:from-brand-400 hover:to-teal-300 text-navy-950 font-black text-xs shadow-xl shadow-brand-500/25 transition flex items-center space-x-2 shrink-0"
+      >
+        <span>🖨️ Cetak / Simpan PDF (Landscape)</span>
+      </button>
+    </div>
+  {/if}
+
+  <!-- REALISTIC A4 LANDSCAPE SHEET WRAPPER (FFI ROYAL BLUE THEME - STRICTLY 1 FULL PAGE) -->
+  <div class="{viewMode === 'PRINT_PREVIEW' ? 'block' : 'hidden print:block'} official-match-sheet-container w-full max-w-[1120px] mx-auto bg-white text-slate-900 p-4 sm:p-5 rounded-xl shadow-2xl border border-blue-300 font-sans text-[8px] sm:text-[8.5px] leading-tight print:p-0 print:border-none print:shadow-none print:m-0 print:w-full print:max-w-full relative flex flex-col justify-between">
     
-    <!-- Print Header -->
-    <div class="border-b-2 border-black pb-2 mb-3 text-center space-y-0.5">
-      <h1 class="text-base font-black tracking-wider uppercase">LEMBAR BERITA ACARA & DAFTAR SUSUNAN PEMAIN (DSP)</h1>
-      <h2 class="text-sm font-bold uppercase">{report.competitionTitle} - KATEGORI {report.ageCategory}</h2>
-      <p class="text-[10px] text-slate-700 font-mono">Tempat: {report.venue} • Tanggal Kick-off: {report.matchDate}</p>
+    <!-- 1. KOP SURAT RESMI AFI KABUPATEN PASER & LOGO KOMPETISI -->
+    <div class="pb-1 mb-1 border-b-2 border-slate-950 relative shrink-0">
+      <div class="flex items-center justify-between gap-3">
+        <!-- Logo FFI Kiri -->
+        <div class="flex items-center justify-center shrink-0">
+          <img src="/ffilogo.png" alt="FFI Logo" class="h-10 sm:h-11 w-auto max-w-[110px] object-contain" />
+        </div>
+
+        <!-- Teks Kop Tengah Resmi Paser -->
+        <div class="text-center flex-1 space-y-0.5 px-2">
+          <h1 class="text-xs sm:text-[13.5px] font-black tracking-tight uppercase font-heading text-slate-950 leading-tight">
+            ASOSIASI FUTSAL INDONESIA (AFI) KABUPATEN PASER
+          </h1>
+          <div class="text-[9px] sm:text-[9.5px] font-black text-[#002d80] uppercase tracking-wider">
+            🏆 {report.competitionTitle}
+          </div>
+          <p class="text-[7.5px] sm:text-[8px] text-slate-700 leading-tight">
+            Jln. D.I. Panjaitan (Kompleks GOR Sadurengas), Kel. Tanah Grogot, Kec. Tanah Grogot • Telp. 0853-5055-4113 • Tana Paser
+          </p>
+        </div>
+
+        <!-- Logo Resmi Kompetisi & Box Kategori Kanan Atas -->
+        <div class="flex items-center space-x-2 shrink-0">
+          {#if competitionLogoUrl}
+            <div class="flex flex-col items-center justify-center">
+              <img src={competitionLogoUrl} referrerpolicy="no-referrer" alt="Logo Kompetisi" class="h-10 sm:h-11 w-auto max-w-[50px] object-contain shadow-2xs" />
+              <span class="text-[5.5px] font-black text-slate-500 uppercase tracking-tighter mt-0.5">LOGO EVENT</span>
+            </div>
+          {/if}
+
+          <!-- Kotak Kategori Usia -->
+          <div class="w-22 py-1 rounded bg-blue-50 border-2 border-blue-400 text-blue-950 flex flex-col items-center justify-center font-mono shadow-xs text-center">
+            <span class="text-[6px] font-extrabold uppercase text-blue-800 tracking-wider">KATEGORI</span>
+            <span class="text-[12px] sm:text-xs font-black text-[#002d80] leading-none my-0.5">{report.ageCategory}</span>
+            <span class="text-[6px] text-slate-600 font-bold border-t border-blue-200 w-full pt-0.5">LIGA 2026</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Garis Ganda Kop Surat -->
+      <div class="mt-0.5 border-b border-slate-900"></div>
     </div>
 
-    <!-- Match Header Box -->
-    <div class="border-2 border-black mb-3">
-      <!-- Referees -->
-      <div class="grid grid-cols-4 bg-slate-100 border-b border-black text-center font-bold text-[10px] py-1">
-        <div>Wasit 1: {report.referee1}</div>
-        <div>Wasit 2: {report.referee2}</div>
-        <div>Wasit 3: {report.referee3}</div>
-        <div>Timekeeper: {report.timeKeeper}</div>
+    <!-- 2. JUDUL DOKUMEN (FFI Deep Royal Blue Bar) -->
+    <div class="text-center py-1 mb-1 bg-[#002d80] text-white rounded shadow-xs border border-[#002266] shrink-0">
+      <h3 class="text-[9px] sm:text-[9.5px] font-black tracking-widest uppercase font-heading text-amber-300 flex items-center justify-center gap-1.5 leading-none">
+        <span>📋</span>
+        <span>BERITA ACARA PERTANDINGAN & DAFTAR SUSUNAN PEMAIN (DSP) RESMI</span>
+      </h3>
+    </div>
+
+    <!-- 3. INFORMASI PERTANDINGAN & PERANGKAT (Compact 2-Row FFI Grid) -->
+    <div class="border border-blue-300 text-[7.5px] sm:text-[8px] mb-1 rounded overflow-hidden shadow-xs shrink-0">
+      <div class="grid grid-cols-4 bg-blue-50/90 border-b border-blue-200 px-3 py-1 gap-x-2 text-blue-950">
+        <div><strong class="text-blue-800">Kompetisi:</strong> <span class="font-bold text-slate-950 truncate">{report.competitionTitle}</span></div>
+        <div><strong class="text-blue-800">Kategori:</strong> <span class="font-bold text-slate-950">{report.ageCategory}</span></div>
+        <div><strong class="text-blue-800">Tanggal:</strong> <span class="font-bold text-slate-950">{report.matchDate}</span></div>
+        <div><strong class="text-blue-800">Venue:</strong> <span class="font-bold text-slate-950 truncate">{report.venue}</span></div>
+      </div>
+      <div class="grid grid-cols-4 px-3 py-1 gap-x-2 bg-white text-slate-800">
+        <div><strong class="text-blue-800">Wasit 1:</strong> <span class="font-bold text-slate-900 truncate">{report.referee1}</span></div>
+        <div><strong class="text-blue-800">Wasit 2:</strong> <span class="font-bold text-slate-900 truncate">{report.referee2}</span></div>
+        <div><strong class="text-blue-800">Wasit 3 / TK:</strong> <span class="font-bold text-slate-900 truncate">{report.referee3 || report.timeKeeper}</span></div>
+        <div><strong class="text-blue-800">Pengawas:</strong> <span class="font-bold text-slate-900 truncate">{report.matchCommissioner}</span></div>
+      </div>
+    </div>
+
+    <!-- 4. STRIP REKAP SKOR & TIM (3-Column FFI Blue Grid) -->
+    <div class="border border-blue-300 mb-1 rounded overflow-hidden shadow-xs shrink-0">
+      <div class="grid grid-cols-12 text-center items-center bg-white">
+        <!-- Tim A (Home) -->
+        <div class="col-span-5 p-1 px-3 bg-blue-50/70 border-r border-blue-200 text-left">
+          <div class="flex items-center justify-between">
+            <span class="text-[7px] font-black text-blue-800 uppercase tracking-wider">🏠 TUAN RUMAH (HOME)</span>
+            <span class="text-[7px] font-bold text-blue-900 font-mono bg-blue-200/60 px-1.5 rounded">TIM A</span>
+          </div>
+          <h4 class="text-[11px] sm:text-[11.5px] font-black uppercase text-[#002d80] truncate">{homeTeamName}</h4>
+          <div class="text-[7.5px] text-slate-600">
+            Jersey: <strong class="text-slate-900">{report.teamA.jerseyColor}</strong> | GK: <strong class="text-slate-900">{report.teamA.gkJerseyColor}</strong>
+          </div>
+        </div>
+
+        <!-- Skor Tengah (Deep FFI Navy Box) -->
+        <div class="col-span-2 py-1 px-1 bg-[#001f5c] text-white flex flex-col items-center justify-center border-x border-blue-900">
+          <span class="text-[6px] font-mono tracking-widest text-blue-200 uppercase font-bold">SKOR AKHIR</span>
+          <span class="text-base sm:text-lg font-mono font-black text-amber-300 leading-none my-0.5">{fullTimeA} - {fullTimeB}</span>
+          <span class="text-[6px] font-mono text-blue-200">HT: {report.score1stA}-{report.score1stB} | FT</span>
+        </div>
+
+        <!-- Tim B (Away) -->
+        <div class="col-span-5 p-1 px-3 bg-slate-50 border-l border-slate-300 text-right">
+          <div class="flex items-center justify-between">
+            <span class="text-[7px] font-bold text-slate-700 font-mono bg-slate-200 px-1.5 rounded">TIM B</span>
+            <span class="text-[7px] font-black text-slate-600 uppercase tracking-wider">✈️ TIM TAMU (AWAY)</span>
+          </div>
+          <h4 class="text-[11px] sm:text-[11.5px] font-black uppercase text-slate-950 truncate">{awayTeamName}</h4>
+          <div class="text-[7.5px] text-slate-600">
+            Jersey: <strong class="text-slate-900">{report.teamB.jerseyColor}</strong> | GK: <strong class="text-slate-900">{report.teamB.gkJerseyColor}</strong>
+          </div>
+        </div>
       </div>
 
-      <!-- Teams & Score Header -->
-      <div class="grid grid-cols-12 text-center font-black border-b border-black">
-        <div class="col-span-5 p-2 bg-slate-200 text-sm uppercase">{homeTeamName} (HOME)</div>
-        <div class="col-span-2 p-2 bg-black text-white text-base font-mono">{fullTimeA} - {fullTimeB}</div>
-        <div class="col-span-5 p-2 bg-slate-200 text-sm uppercase">{awayTeamName} (AWAY)</div>
-      </div>
-
-      <!-- Details Row -->
-      <div class="grid grid-cols-12 text-[10px] border-b border-black">
-        <div class="col-span-5 p-1.5 border-r border-black space-y-0.5">
-          <div>Jersey: <strong>{report.teamA.jerseyColor}</strong> | GK: <strong>{report.teamA.gkJerseyColor}</strong></div>
-          <div>Pelatih: <strong>{report.teamA.headCoach}</strong> | Manajer: <strong>{report.teamA.manager}</strong></div>
+      <!-- Akumulasi Foul & Timeout Row -->
+      <div class="grid grid-cols-12 text-[7.5px] border-t border-blue-200 bg-blue-50/50 text-center font-mono">
+        <div class="col-span-5 py-0.5 px-3 border-r border-blue-200 text-blue-950 font-semibold text-left">
+          Foul: B1(<strong>{totalFoulsA1}</strong>) B2(<strong>{totalFoulsA2}</strong>) • TO: <strong>{report.teamA.timeOut1stHalf || '-'}</strong> / <strong>{report.teamA.timeOut2ndHalf || '-'}</strong>
         </div>
-        <div class="col-span-2 p-1.5 text-center font-mono border-r border-black text-[9px] flex flex-col justify-center">
-          <div>HT: {report.score1stA} - {report.score1stB}</div>
-          <div>FT: {fullTimeA} - {fullTimeB}</div>
+        <div class="col-span-2 py-0.5 font-black bg-blue-100/70 text-[#002d80] border-r border-blue-200 text-[7px] tracking-wider">
+          STATISTIK
         </div>
-        <div class="col-span-5 p-1.5 space-y-0.5">
-          <div>Jersey: <strong>{report.teamB.jerseyColor}</strong> | GK: <strong>{report.teamB.gkJerseyColor}</strong></div>
-          <div>Pelatih: <strong>{report.teamB.headCoach}</strong> | Manajer: <strong>{report.teamB.manager}</strong></div>
+        <div class="col-span-5 py-0.5 px-3 text-slate-800 font-semibold text-right">
+          Foul: B1(<strong>{totalFoulsB1}</strong>) B2(<strong>{totalFoulsB2}</strong>) • TO: <strong>{report.teamB.timeOut1stHalf || '-'}</strong> / <strong>{report.teamB.timeOut2ndHalf || '-'}</strong>
         </div>
       </div>
     </div>
 
-    <!-- Two Columns Rosters -->
-    <div class="grid grid-cols-2 gap-2 border-2 border-black">
+    <!-- 5. TABEL DSP BERSISIAN (SIDE-BY-SIDE ROSTERS - 14 ROWS PER TEAM) -->
+    <div class="grid grid-cols-2 gap-2 mb-1 flex-1">
       
-      <!-- Team A Print Table -->
-      <div class="border-r border-black">
-        <table class="w-full text-left text-[9px] border-collapse">
+      <!-- Tabel Tim A (Home) -->
+      <div class="border border-blue-300 rounded overflow-hidden shadow-xs flex flex-col">
+        <div class="bg-[#002d80] text-white px-2.5 py-0.5 font-bold text-[8px] uppercase flex justify-between items-center border-b border-blue-900">
+          <span class="truncate">{homeTeamName}</span>
+          <span class="bg-blue-800 px-1.5 py-0.2 rounded text-[7px] text-amber-300 font-mono">HOME</span>
+        </div>
+        <table class="w-full text-left text-[7.5px] sm:text-[8px] border-collapse flex-1">
           <thead>
-            <tr class="bg-slate-200 border-b border-black text-center font-bold">
-              <th class="p-1 w-6 border-r border-black">No</th>
-              <th class="p-1 border-r border-black text-left">Nama Pemain</th>
-              <th class="p-1 w-6 border-r border-black">Pos</th>
-              <th class="p-1 w-6 border-r border-black">P/S</th>
-              <th class="p-1 w-8 border-r border-black">Kartu</th>
-              <th class="p-1 w-10">Gol</th>
+            <tr class="bg-[#003da5] text-white border-b border-blue-800 text-center font-bold">
+              <th class="py-0.5 px-0.5 w-5 border-r border-blue-700">#</th>
+              <th class="py-0.5 px-1 border-r border-blue-700 text-left">Nama Pemain</th>
+              <th class="py-0.5 px-0.5 w-6 border-r border-blue-700">Pos</th>
+              <th class="py-0.5 px-0.5 w-5 border-r border-blue-700">P/S</th>
+              <th class="py-0.5 px-0.5 w-6 border-r border-blue-700">KK</th>
+              <th class="py-0.5 px-0.5 w-6 border-r border-blue-700">KM</th>
+              <th class="py-0.5 px-1 min-w-[45px]">Gol</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-300">
-            {#each (report?.teamA?.players || []) as p}
-              <tr>
-                <td class="p-1 text-center font-mono font-bold border-r border-black">{p.jerseyNumber}</td>
-                <td class="p-1 font-semibold border-r border-black uppercase truncate max-w-[120px]">
-                  {p.fullName} {p.isCaptain ? '(C)' : ''} {p.isGk ? '(GK)' : ''}
+          <tbody class="divide-y divide-blue-100">
+            {#each padRosterTo14(report?.teamA?.players) as p, idx}
+              {@const goalList = (p?.goals || []).filter(Boolean)}
+              <tr class="{idx % 2 === 1 ? 'bg-blue-50/25' : 'bg-white'} h-[12.5px] sm:h-[13.5px]">
+                <td class="py-0 px-0.5 text-center font-mono font-bold text-[#002d80] border-r border-blue-100 text-[8px]">
+                  {p.fullName ? p.jerseyNumber : (idx + 1)}
                 </td>
-                <td class="p-1 text-center border-r border-black font-mono">{p.position || '-'}</td>
-                <td class="p-1 text-center font-bold border-r border-black">{p.status}</td>
-                <td class="p-1 text-center font-mono border-r border-black">
-                  {p.yellowCard1Minute ? 'Y:' + p.yellowCard1Minute + "'" : ''} {p.redCardMinute ? 'R:' + p.redCardMinute + "'" : ''}
+                <td class="py-0 px-1 border-r border-blue-100 uppercase truncate max-w-[125px]">
+                  {#if p.fullName}
+                    <span class="font-bold text-slate-950 text-[8px] sm:text-[8.5px]">{p.fullName}</span>
+                    {#if p.isCaptain}
+                      <span class="px-0.5 rounded bg-amber-400 text-amber-950 font-black text-[6px] ml-0.5">©C</span>
+                    {/if}
+                    {#if p.isGk || p.position === "GK"}
+                      <span class="px-0.5 rounded bg-[#002d80] text-white font-black text-[6px] ml-0.5">GK</span>
+                    {/if}
+                  {:else}
+                    <span class="text-slate-300 font-mono text-[7px]">-</span>
+                  {/if}
                 </td>
-                <td class="p-1 text-center font-mono font-bold">{(p.goals || []).filter(Boolean).join(", ") || '-'}</td>
+                <td class="py-0 px-0.5 text-center border-r border-blue-100 font-mono text-[7px] text-slate-600">
+                  {p.fullName ? (p.position || '-') : '-'}
+                </td>
+                <td class="py-0 px-0.5 text-center border-r border-blue-100">
+                  {#if p.fullName && p.status}
+                    <span class="px-1 py-0.2 rounded text-[6.5px] font-black {p.status === 'P' ? 'bg-[#002d80] text-white' : 'bg-slate-200 text-slate-700'}">
+                      {p.status}
+                    </span>
+                  {:else}
+                    <span class="text-slate-300 text-[6.5px]">-</span>
+                  {/if}
+                </td>
+                <td class="py-0 px-0.5 text-center font-mono border-r border-blue-100">
+                  {#if p.yellowCard1Minute}
+                    <span class="px-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[6.5px]">🟨{p.yellowCard1Minute}'</span>
+                  {/if}
+                  {#if p.yellowCard2Minute}
+                    <span class="px-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[6.5px] ml-0.5">🟨{p.yellowCard2Minute}'</span>
+                  {/if}
+                </td>
+                <td class="py-0 px-0.5 text-center font-mono border-r border-blue-100">
+                  {#if p.redCardMinute}
+                    <span class="px-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 font-bold text-[6.5px]">🟥{p.redCardMinute}'</span>
+                  {/if}
+                </td>
+                <td class="py-0 px-1 text-center font-mono">
+                  <div class="flex flex-wrap gap-0.5 justify-center items-center">
+                    {#each goalList as g}
+                      <span class="px-1 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-300 font-bold text-[6.5px]">⚽{g}'</span>
+                    {/each}
+                  </div>
+                </td>
               </tr>
             {/each}
           </tbody>
         </table>
       </div>
 
-      <!-- Team B Print Table -->
-      <div>
-        <table class="w-full text-left text-[9px] border-collapse">
+      <!-- Tabel Tim B (Away) -->
+      <div class="border border-blue-300 rounded overflow-hidden shadow-xs flex flex-col">
+        <div class="bg-[#002d80] text-white px-2.5 py-0.5 font-bold text-[8px] uppercase flex justify-between items-center border-b border-blue-900">
+          <span class="truncate">{awayTeamName}</span>
+          <span class="bg-blue-800 px-1.5 py-0.2 rounded text-[7px] text-amber-300 font-mono">AWAY</span>
+        </div>
+        <table class="w-full text-left text-[7px] sm:text-[7.5px] border-collapse flex-1">
           <thead>
-            <tr class="bg-slate-200 border-b border-black text-center font-bold">
-              <th class="p-1 w-6 border-r border-black">No</th>
-              <th class="p-1 border-r border-black text-left">Nama Pemain</th>
-              <th class="p-1 w-6 border-r border-black">Pos</th>
-              <th class="p-1 w-6 border-r border-black">P/S</th>
-              <th class="p-1 w-8 border-r border-black">Kartu</th>
-              <th class="p-1 w-10">Gol</th>
+            <tr class="bg-[#003da5] text-white border-b border-blue-800 text-center font-bold">
+              <th class="py-0.5 px-0.5 w-5 border-r border-blue-700">#</th>
+              <th class="py-0.5 px-1 border-r border-blue-700 text-left">Nama Pemain</th>
+              <th class="py-0.5 px-0.5 w-6 border-r border-blue-700">Pos</th>
+              <th class="py-0.5 px-0.5 w-5 border-r border-blue-700">P/S</th>
+              <th class="py-0.5 px-0.5 w-6 border-r border-blue-700">KK</th>
+              <th class="py-0.5 px-0.5 w-6 border-r border-blue-700">KM</th>
+              <th class="py-0.5 px-1 min-w-[45px]">Gol</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-300">
-            {#each (report?.teamB?.players || []) as p}
-              <tr>
-                <td class="p-1 text-center font-mono font-bold border-r border-black">{p.jerseyNumber}</td>
-                <td class="p-1 font-semibold border-r border-black uppercase truncate max-w-[120px]">
-                  {p.fullName} {p.isCaptain ? '(C)' : ''} {p.isGk ? '(GK)' : ''}
+          <tbody class="divide-y divide-blue-100">
+            {#each padRosterTo14(report?.teamB?.players) as p, idx}
+              {@const goalList = (p?.goals || []).filter(Boolean)}
+              <tr class="{idx % 2 === 1 ? 'bg-blue-50/25' : 'bg-white'} h-[12.5px] sm:h-[13.5px]">
+                <td class="py-0 px-0.5 text-center font-mono font-bold text-[#002d80] border-r border-blue-100 text-[8px]">
+                  {p.fullName ? p.jerseyNumber : (idx + 1)}
                 </td>
-                <td class="p-1 text-center border-r border-black font-mono">{p.position || '-'}</td>
-                <td class="p-1 text-center font-bold border-r border-black">{p.status}</td>
-                <td class="p-1 text-center font-mono border-r border-black">
-                  {p.yellowCard1Minute ? 'Y:' + p.yellowCard1Minute + "'" : ''} {p.redCardMinute ? 'R:' + p.redCardMinute + "'" : ''}
+                <td class="py-0 px-1 border-r border-blue-100 uppercase truncate max-w-[125px]">
+                  {#if p.fullName}
+                    <span class="font-bold text-slate-950 text-[8px] sm:text-[8.5px]">{p.fullName}</span>
+                    {#if p.isCaptain}
+                      <span class="px-0.5 rounded bg-amber-400 text-amber-950 font-black text-[6px] ml-0.5">©C</span>
+                    {/if}
+                    {#if p.isGk || p.position === "GK"}
+                      <span class="px-0.5 rounded bg-[#002d80] text-white font-black text-[6px] ml-0.5">GK</span>
+                    {/if}
+                  {:else}
+                    <span class="text-slate-300 font-mono text-[7px]">-</span>
+                  {/if}
                 </td>
-                <td class="p-1 text-center font-mono font-bold">{(p.goals || []).filter(Boolean).join(", ") || '-'}</td>
+                <td class="py-0 px-0.5 text-center border-r border-blue-100 font-mono text-[7px] text-slate-600">
+                  {p.fullName ? (p.position || '-') : '-'}
+                </td>
+                <td class="py-0 px-0.5 text-center border-r border-blue-100">
+                  {#if p.fullName && p.status}
+                    <span class="px-1 py-0.2 rounded text-[6.5px] font-black {p.status === 'P' ? 'bg-[#002d80] text-white' : 'bg-slate-200 text-slate-700'}">
+                      {p.status}
+                    </span>
+                  {:else}
+                    <span class="text-slate-300 text-[6.5px]">-</span>
+                  {/if}
+                </td>
+                <td class="py-0 px-0.5 text-center font-mono border-r border-blue-100">
+                  {#if p.yellowCard1Minute}
+                    <span class="px-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[6.5px]">🟨{p.yellowCard1Minute}'</span>
+                  {/if}
+                  {#if p.yellowCard2Minute}
+                    <span class="px-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[6.5px] ml-0.5">🟨{p.yellowCard2Minute}'</span>
+                  {/if}
+                </td>
+                <td class="py-0 px-0.5 text-center font-mono border-r border-blue-100">
+                  {#if p.redCardMinute}
+                    <span class="px-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 font-bold text-[6.5px]">🟥{p.redCardMinute}'</span>
+                  {/if}
+                </td>
+                <td class="py-0 px-1 text-center font-mono">
+                  <div class="flex flex-wrap gap-0.5 justify-center items-center">
+                    {#each goalList as g}
+                      <span class="px-1 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-300 font-bold text-[6.5px]">⚽{g}'</span>
+                    {/each}
+                  </div>
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -1186,27 +1559,128 @@
 
     </div>
 
-    <!-- Signatures Box -->
-    <div class="grid grid-cols-4 gap-4 mt-6 text-center text-[10px] font-bold">
-      <div class="space-y-8">
-        <div>Wasit 1 (Referee)</div>
-        <div class="border-b border-black mx-4"></div>
-        <div class="uppercase font-bold">({report.referee1})</div>
+    <!-- 6. CATATAN KHUSUS & LOKASI PERTANDINGAN -->
+    <div class="flex items-center justify-between bg-blue-50/70 border border-blue-200 px-3 py-1 rounded text-[7.5px] text-blue-950 mb-1 shrink-0">
+      <div class="flex items-center space-x-1.5 truncate">
+        <span class="font-extrabold text-[#002d80] uppercase tracking-wider">📝 Catatan:</span>
+        <span class="text-slate-700 italic truncate">{report.specialNotes || "Pertandingan berlangsung tertib, aman, dan sesuai Regulasi Resmi Kompetisi FFI."}</span>
       </div>
-      <div class="space-y-8">
-        <div>Wasit 2 (2nd Referee)</div>
-        <div class="border-b border-black mx-4"></div>
-        <div class="uppercase font-bold">({report.referee2})</div>
+      <div class="text-[7px] font-mono text-slate-600 font-semibold shrink-0 ml-2">
+        📍 {report.venue || 'Venue Lapangan'} • 📅 {report.matchDate}
       </div>
-      <div class="space-y-8">
-        <div>Ofisial {homeTeamName}</div>
-        <div class="border-b border-black mx-4"></div>
-        <div class="uppercase font-bold">({report.teamA.headCoach})</div>
+    </div>
+
+    <!-- 7. PENGESAHAN TANDA TANGAN (5 KOLOM SEJAJAR STANDAR RESMI FEDERASI - SANGAT LEGA & BESAR) -->
+    <div class="border-2 border-blue-400 rounded-lg p-2 bg-blue-50/30 mb-1 shadow-xs shrink-0">
+      <div class="text-[8.5px] sm:text-[9px] font-black uppercase text-[#002d80] tracking-wider mb-1 flex items-center justify-between border-b border-blue-200 pb-1">
+        <span class="flex items-center gap-1.5">✍️ PENGESAHAN OFISIAL KLUB & PERANGKAT PERTANDINGAN RESMI</span>
+        <span class="text-[7.5px] text-slate-600 italic font-normal">Wajib dibubuhi Tanda Tangan Asli & Cap Stempel Resmi</span>
       </div>
-      <div class="space-y-8">
-        <div>Pengawas Pertandingan</div>
-        <div class="border-b border-black mx-4"></div>
-        <div class="uppercase font-bold">({report.matchCommissioner})</div>
+      
+      <div class="grid grid-cols-5 gap-2 text-center text-[8px]">
+        <!-- 1. Ofisial Tuan Rumah -->
+        <div class="bg-white border-2 border-blue-300 rounded-lg p-2 h-[88px] sm:h-[94px] flex flex-col justify-between shadow-2xs">
+          <div class="font-black text-[#002d80] uppercase tracking-tight text-[8px] sm:text-[8.5px] border-b border-blue-100 pb-1 truncate w-full">
+            Ofisial (Home)
+          </div>
+          <div class="flex-1 flex flex-col justify-end items-center pb-2 w-full">
+            <span class="text-[7px] text-slate-400 italic mb-1.5">(Tanda Tangan & Cap Klub)</span>
+            <div class="border-b-2 border-dotted border-slate-700 w-11/12 mx-auto"></div>
+          </div>
+          <div class="uppercase font-bold text-slate-950 truncate text-[8px] sm:text-[8.5px] w-full pt-1 border-t border-slate-100">
+            {report.teamA.headCoach || report.teamA.manager || 'Pelatih Tim A'}
+          </div>
+        </div>
+
+        <!-- 2. Wasit 1 -->
+        <div class="bg-white border-2 border-blue-300 rounded-lg p-2 h-[88px] sm:h-[94px] flex flex-col justify-between shadow-2xs">
+          <div class="font-black text-[#002d80] uppercase tracking-tight text-[8px] sm:text-[8.5px] border-b border-blue-100 pb-1 truncate w-full">
+            Wasit 1 (Referee)
+          </div>
+          <div class="flex-1 flex flex-col justify-end items-center pb-2 w-full">
+            <span class="text-[7px] text-slate-400 italic mb-1.5">(Tanda Tangan / Paraf)</span>
+            <div class="border-b-2 border-dotted border-slate-700 w-11/12 mx-auto"></div>
+          </div>
+          <div class="uppercase font-bold text-slate-950 truncate text-[8px] sm:text-[8.5px] w-full pt-1 border-t border-slate-100">
+            {report.referee1 || 'Wasit Utama'}
+          </div>
+        </div>
+
+        <!-- 3. Pengawas Pertandingan (Center Highlight) -->
+        <div class="bg-blue-50/90 border-2 border-blue-600 rounded-lg p-2 h-[88px] sm:h-[94px] flex flex-col justify-between shadow-xs">
+          <div class="font-black text-blue-950 uppercase tracking-tight text-[8px] sm:text-[8.5px] border-b border-blue-300 pb-1 truncate w-full">
+            ⭐ Pengawas Laga (Comm)
+          </div>
+          <div class="flex-1 flex flex-col justify-end items-center pb-2 w-full">
+            <span class="text-[7px] text-blue-700 italic font-semibold mb-1.5">(Pengesahan & Tanda Tangan)</span>
+            <div class="border-b-2 border-blue-950 w-11/12 mx-auto"></div>
+          </div>
+          <div class="uppercase font-black text-[#002d80] truncate text-[8px] sm:text-[8.5px] w-full pt-1 border-t border-blue-200">
+            {report.matchCommissioner || 'Match Commissioner'}
+          </div>
+        </div>
+
+        <!-- 4. Wasit 2 -->
+        <div class="bg-white border-2 border-blue-300 rounded-lg p-2 h-[88px] sm:h-[94px] flex flex-col justify-between shadow-2xs">
+          <div class="font-black text-[#002d80] uppercase tracking-tight text-[8px] sm:text-[8.5px] border-b border-blue-100 pb-1 truncate w-full">
+            Wasit 2 (2nd Referee)
+          </div>
+          <div class="flex-1 flex flex-col justify-end items-center pb-2 w-full">
+            <span class="text-[7px] text-slate-400 italic mb-1.5">(Tanda Tangan / Paraf)</span>
+            <div class="border-b-2 border-dotted border-slate-700 w-11/12 mx-auto"></div>
+          </div>
+          <div class="uppercase font-bold text-slate-950 truncate text-[8px] sm:text-[8.5px] w-full pt-1 border-t border-slate-100">
+            {report.referee2 || 'Wasit Kedua'}
+          </div>
+        </div>
+
+        <!-- 5. Ofisial Tim Tamu -->
+        <div class="bg-white border-2 border-blue-300 rounded-lg p-2 h-[88px] sm:h-[94px] flex flex-col justify-between shadow-2xs">
+          <div class="font-black text-[#002d80] uppercase tracking-tight text-[8px] sm:text-[8.5px] border-b border-blue-100 pb-1 truncate w-full">
+            Ofisial (Away)
+          </div>
+          <div class="flex-1 flex flex-col justify-end items-center pb-2 w-full">
+            <span class="text-[7px] text-slate-400 italic mb-1.5">(Tanda Tangan & Cap Klub)</span>
+            <div class="border-b-2 border-dotted border-slate-700 w-11/12 mx-auto"></div>
+          </div>
+          <div class="uppercase font-bold text-slate-950 truncate text-[8px] sm:text-[8.5px] w-full pt-1 border-t border-slate-100">
+            {report.teamB.headCoach || report.teamB.manager || 'Pelatih Tim B'}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 8. SPONSORSHIP & PROMOTOR FOOTER STRIP (ADAPTIF & TETAP FIX 1 HALAMAN LANDSCAPE) -->
+    <div class="border-t-2 border-[#002d80] pt-1 shrink-0">
+      <div class="flex items-center justify-between text-[7px] font-black text-slate-600 uppercase tracking-widest mb-1">
+        <span>🤝 PROMOTOR TURNAMEN & OFFICIAL SPONSORS ({totalPartnersCount})</span>
+        <span class="text-slate-400 font-mono text-[6px]">AFI PASER OFFICIAL DOCUMENT</span>
+      </div>
+      
+      <!-- Dynamic Adaptive Grid for Sponsors in Landscape -->
+      <div class="grid {totalPartnersCount <= 4 ? 'grid-cols-4' : totalPartnersCount === 5 ? 'grid-cols-5' : totalPartnersCount <= 7 ? 'grid-cols-6 sm:grid-cols-7' : 'grid-cols-6 sm:grid-cols-8'} gap-1.5 items-stretch justify-center text-center">
+        
+        <!-- Promotor / EO -->
+        {#if organizerName || organizerLogoUrl}
+          <div class="border-2 border-blue-600 rounded-md py-1 px-2 bg-blue-50/80 flex flex-col items-center justify-center shadow-2xs">
+            {#if organizerLogoUrl}
+              <img src={organizerLogoUrl} referrerpolicy="no-referrer" alt="EO Logo" class="h-4.5 sm:h-5.5 w-auto max-w-[80px] object-contain mb-0.5" />
+            {/if}
+            <span class="text-[6px] text-blue-900 font-extrabold uppercase leading-none">PROMOTOR / EO</span>
+            <span class="text-[7px] font-black text-slate-950 tracking-tight truncate max-w-[90px] mt-0.5">{organizerName || 'Together Organizer'}</span>
+          </div>
+        {/if}
+
+        <!-- Sponsors List -->
+        {#each sponsorsList as sp}
+          <div class="border border-slate-300 rounded-md py-1 px-2 bg-slate-50 flex flex-col items-center justify-center shadow-2xs">
+            {#if sp.logoUrl}
+              <img src={resolveDirectImageUrl(sp.logoUrl)} referrerpolicy="no-referrer" alt={sp.name} class="h-4.5 sm:h-5.5 w-auto max-w-[80px] object-contain mb-0.5" />
+            {/if}
+            <span class="text-[6px] text-slate-500 font-bold uppercase leading-none">{sp.categoryLabel || sp.category}</span>
+            <span class="text-[7px] font-black text-slate-900 tracking-tight truncate max-w-[90px] mt-0.5">{sp.name}</span>
+          </div>
+        {/each}
       </div>
     </div>
 
@@ -1254,6 +1728,14 @@
 
           <button 
             type="button"
+            on:click={handleAddOwnGoalFromSheet}
+            class="w-full py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold shadow-md flex items-center justify-center space-x-1.5 transition"
+          >
+            <span>⚠️ Gol Bunuh Diri (OG - Skor Lawan +1)</span>
+          </button>
+
+          <button 
+            type="button"
             on:click={() => handleAddCardFromSheet('YELLOW')}
             class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-black shadow-md flex items-center justify-center space-x-1.5 transition"
           >
@@ -1281,3 +1763,28 @@
   {/if}
 
 </div>
+
+<style>
+  @media print {
+    .official-match-sheet-container {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: 200mm !important;
+      min-height: 0 !important;
+      padding: 0 !important;
+      margin: 0 auto !important;
+      border: none !important;
+      box-shadow: none !important;
+      page-break-inside: avoid !important;
+      page-break-before: avoid !important;
+      page-break-after: avoid !important;
+      break-inside: avoid !important;
+      break-after: avoid !important;
+      overflow: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+    }
+  }
+</style>

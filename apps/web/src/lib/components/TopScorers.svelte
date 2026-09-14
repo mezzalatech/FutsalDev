@@ -33,4 +33,14 @@
       </div>
     {/each}
   </div>
+
+  <div class="mt-4 pt-3 border-t border-brand-500/15">
+    <a 
+      href="/admin/topskor" 
+      class="w-full py-2 px-3 rounded-xl bg-brand-500/10 hover:bg-brand-500/20 text-brand-300 text-xs font-bold border border-brand-400/30 flex items-center justify-center space-x-1.5 transition"
+    >
+      <span>Lihat Klasemen Lengkap Top Skor</span>
+      <span>&rarr;</span>
+    </a>
+  </div>
 </div>

@@ -10,6 +10,7 @@ export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
         .select({
           id: disciplinaryActions.id,
           playerId: disciplinaryActions.playerId,
+          matchId: disciplinaryActions.matchId,
           playerName: players.fullName,
           jerseyNumber: players.jerseyNumber,
           cardType: disciplinaryActions.cardType,
@@ -30,30 +31,7 @@ export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
     } catch {
       return {
         success: true,
-        data: [
-          {
-            id: "card-1",
-            playerId: "p1",
-            playerName: "Faris Alfaridzi",
-            jerseyNumber: 10,
-            cardType: "YELLOW",
-            minute: 24,
-            reason: "Tackle terlambat dari belakang",
-            banMatchesCount: 1,
-            banStatus: "ACTIVE",
-          },
-          {
-            id: "card-2",
-            playerId: "p2",
-            playerName: "Rizky Ramadhan",
-            jerseyNumber: 7,
-            cardType: "RED",
-            minute: 38,
-            reason: "Pelanggaran keras profesional",
-            banMatchesCount: 2,
-            banStatus: "ACTIVE",
-          },
-        ],
+        data: [],
       };
     }
   })

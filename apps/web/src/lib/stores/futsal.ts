@@ -1,8 +1,7 @@
-import { writable } from "svelte/store";
-import type { Match, StandingRow, Player, Academy, Article, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue } from "../types";
+import { writable, get } from "svelte/store";
+import type { Match, StandingRow, Player, Academy, Article, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, PlayerTransfer } from "../types";
 import { mockMatches, mockStandings, mockPlayers, mockAcademies, mockArticles, mockTeams, mockCompetitions, mockVenues } from "../mock-data";
 import { updateMatchScoreApi, verifyPlayerApi, createCompetitionApi, updateCompetitionApi, deleteCompetitionApi, createMatchEventApi } from "../api";
-
 
 export const defaultAgeCategories: MasterAgeCategory[] = [
   { id: 'cat-u8', code: 'U8', name: 'Kategori U-8 (Grassroots)', minAge: 6, maxAge: 8, birthYearMin: 2018, birthYearMax: 2020, description: 'Festival Futsal Usia Dini / Pengenalan Grassroots', isActive: true, sortOrder: 1 },
@@ -33,6 +32,43 @@ export const defaultCoachLicenses: MasterCoachLicense[] = [
   { id: 'lic-phys-afc', code: 'FITNESS_L1_AFC', name: 'Pelatih Fisik Level 1 AFC', issuingOrganization: 'AFC (Asian Football Confederation)', levelGrade: 'Spesialis Fisik & Conditioning', description: 'Lisensi Khusus Pelatih Fisik & Kebugaran Futsal Level 1 AFC', isActive: true, sortOrder: 8 }
 ];
 
+export const initialMockTransfers: PlayerTransfer[] = [
+  {
+    id: "trf-101",
+    playerId: "ply-1",
+    playerName: "M. Rizky Pratama",
+    playerPhoto: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+    jerseyNumber: 10,
+    position: "FLANK",
+    birthDate: "2010-04-15",
+    originAcademyId: "acad-2",
+    originAcademyName: "Black Steel Young",
+    targetAcademyId: "e8ae791b-5491-4fd2-903c-04c927af6e80",
+    targetAcademyName: "TPFA Futsal Academy",
+    documentDriveUrl: "https://drive.google.com/drive/folders/sample-surat-mutasi-rizky",
+    transferDate: "2026-09-10",
+    status: "APPROVED",
+    notes: "Surat pelepasan dan rekomendasi orang tua lengkap & disahkan AAFI."
+  },
+  {
+    id: "trf-102",
+    playerId: "ply-4",
+    playerName: "Bagas Setiawan",
+    playerPhoto: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
+    jerseyNumber: 7,
+    position: "PIVOT",
+    birthDate: "2010-08-20",
+    originAcademyId: "acad-3",
+    originAcademyName: "Bintang Timur Academy",
+    targetAcademyId: "e8ae791b-5491-4fd2-903c-04c927af6e80",
+    targetAcademyName: "TPFA Futsal Academy",
+    documentDriveUrl: "https://drive.google.com/drive/folders/sample-surat-mutasi-bagas",
+    transferDate: "2026-09-13",
+    status: "PENDING",
+    notes: "Menunggu verifikasi screening sekretariat asosiasi."
+  }
+];
+
 export const matchesStore = writable<Match[]>(mockMatches);
 export const standingsStore = writable<StandingRow[]>(mockStandings);
 export const playersStore = writable<Player[]>(mockPlayers);
@@ -44,6 +80,7 @@ export const ageCategoriesStore = writable<MasterAgeCategory[]>(defaultAgeCatego
 export const coachLicensesStore = writable<MasterCoachLicense[]>(defaultCoachLicenses);
 export const officialsStore = writable<TeamOfficial[]>([]);
 export const venuesStore = writable<Venue[]>(mockVenues);
+export const transfersStore = writable<PlayerTransfer[]>(initialMockTransfers);
 
 export function createVenue(venue: Venue) {
   venuesStore.update(list => [venue, ...list]);
@@ -82,6 +119,17 @@ export function createCompetition(comp: Competition) {
   });
 }
 
+export function updateCompetition(competitionId: string, updates: Partial<Competition>) {
+  competitionsStore.update(list => 
+    list.map(c => c.id === competitionId ? { ...c, ...updates } : c)
+  );
+  updateCompetitionApi(competitionId, updates).then(saved => {
+    if (saved) {
+      competitionsStore.update(list => list.map(c => (c.id === competitionId ? saved : c)));
+    }
+  }).catch(err => console.warn("Offline competition update:", err));
+}
+
 export function updateCompetitionEnrolledTeams(competitionId: string, enrolledTeamIds: string[]) {
   competitionsStore.update(list => 
     list.map(c => c.id === competitionId ? { ...c, enrolledTeamIds } : c)
@@ -90,7 +138,23 @@ export function updateCompetitionEnrolledTeams(competitionId: string, enrolledTe
 }
 
 export function deleteCompetition(competitionId: string) {
-  competitionsStore.update(list => list.filter(c => c.id !== competitionId));
+  let targetTitle = "";
+  competitionsStore.update(list => {
+    const found = list.find(c => c.id === competitionId);
+    if (found) targetTitle = found.title;
+    return list.filter(c => c.id !== competitionId);
+  });
+  
+  // Cascade delete matches for this competition
+  matchesStore.update(list => 
+    list.filter(m => m.competitionId !== competitionId && (!targetTitle || m.competitionTitle !== targetTitle))
+  );
+
+  // Cascade delete standings
+  standingsStore.update(list => 
+    list.filter(s => s.competitionId !== competitionId)
+  );
+
   deleteCompetitionApi(competitionId);
 }
 
@@ -110,30 +174,39 @@ export function adjustLiveScore(matchId: string, homeDelta: number, awayDelta: n
   });
 }
 
-// Action: add goal event & auto update score
-export function addMatchGoalEvent(matchId: string, teamId: string, playerName: string, minute: number) {
+// Action: add goal event & auto update score (supports normal goals and own goals)
+export function addMatchGoalEvent(
+  matchId: string, 
+  teamId: string, 
+  playerName: string, 
+  minute: number,
+  isOwnGoal: boolean = false,
+  playerId?: string
+) {
   matchesStore.update(list => {
     return list.map(m => {
       if (m.id === matchId) {
         const isHome = teamId === m.homeTeam.id;
         const homeScore = isHome ? m.homeScore + 1 : m.homeScore;
         const awayScore = !isHome ? m.awayScore + 1 : m.awayScore;
+        const eventType: "GOAL" | "OWN_GOAL" = isOwnGoal ? "OWN_GOAL" : "GOAL";
         const newEvents = [
           ...(m.events || []),
           {
             id: "ev-" + Date.now(),
             matchId,
             teamId,
+            playerId: playerId || "ply-1",
             playerName,
-            eventType: "GOAL" as const,
+            eventType,
             minute,
           },
         ];
         updateMatchScoreApi(matchId, homeScore, awayScore, m.status, minute);
         createMatchEventApi(matchId, {
           teamId,
-          playerId: "ply-1",
-          eventType: "GOAL",
+          playerId: playerId || "ply-1",
+          eventType,
           minute,
         });
         return { ...m, homeScore, awayScore, events: newEvents };
@@ -202,10 +275,10 @@ import type { OfficialMatchReport, TeamDSP } from "../types";
 
 export const initialMatchReport: OfficialMatchReport = {
   matchId: "m-1",
-  competitionTitle: "LIGA AAFI U-16 CHAMPIONSHIP 2026",
+  competitionTitle: "Liga AAFI U-16 Regional Paser",
   ageCategory: "U16",
   matchDate: "2026-09-12",
-  venue: "GOR Futsal Pasar Minggu, Lapangan 1",
+  venue: "GOR Sadurengas Tana Paser, Lapangan 1",
   referee1: "MUKHLIS",
   referee2: "DANANG",
   referee3: "GALANG",
@@ -220,8 +293,8 @@ export const initialMatchReport: OfficialMatchReport = {
   foulsB1: [true, true, true, true, false, false, false, false, false, false, false, false, false, false],
   foulsB2: [true, true, true, true, true, false, false, false, false, false, false, false, false, false],
   teamA: {
-    teamId: "team-1",
-    teamName: "TPFA (Vamos Academy)",
+    teamId: "f46fb5ef-9130-4df9-9284-58351ef7cb7a",
+    teamName: "TPFA U-16",
     jerseyColor: "Putih / Hijau",
     gkJerseyColor: "Kuning",
     headCoach: "YOHAN",
@@ -231,25 +304,25 @@ export const initialMatchReport: OfficialMatchReport = {
     isLocked: true,
     submittedAt: "2026-09-12 13:30",
     players: [
-      { playerId: "p-1", jerseyNumber: 11, fullName: "ILHAM", position: "FLANK", status: "P", yellowCard1Minute: "32", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-2", jerseyNumber: 15, fullName: "AZEL", position: "GK", status: "P", isGk: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-3", jerseyNumber: 2, fullName: "MUKLIS", position: "ANCHOR", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-4", jerseyNumber: 8, fullName: "FAHRI", position: "PIVOT", status: "P", isCaptain: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["5", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-5", jerseyNumber: 38, fullName: "PONGKY", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-6", jerseyNumber: 10, fullName: "BASO", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["4", "4", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-7", jerseyNumber: 7, fullName: "OZEN", position: "FLANK", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["37", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-8", jerseyNumber: 21, fullName: "IRWAN", position: "ANCHOR", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-9", jerseyNumber: 9, fullName: "RAFAH", position: "FLANK", status: "S", yellowCard1Minute: "35", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-10", jerseyNumber: 13, fullName: "RAFA", position: "PIVOT", status: "S", yellowCard1Minute: "25", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-11", jerseyNumber: 6, fullName: "ABDI", position: "ANCHOR", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-12", jerseyNumber: 18, fullName: "FAQIH", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-13", jerseyNumber: 17, fullName: "RIFKI", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["39", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "p-14", jerseyNumber: 16, fullName: "FIKRI", position: "GK", status: "S", isGk: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-1", jerseyNumber: 20, fullName: "Ahmad Ilham", position: "FLANK", status: "P", yellowCard1Minute: "32", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-2", jerseyNumber: 10, fullName: "Azel Guido Widad", position: "GK", status: "P", isGk: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-3", jerseyNumber: 13, fullName: "Abdurrahman Mukhlis", position: "ANCHOR", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-4", jerseyNumber: 6, fullName: "Fachry Agwy-W.", position: "PIVOT", status: "P", isCaptain: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["5", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-5", jerseyNumber: 16, fullName: "M. Pongky N.A.", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-6", jerseyNumber: 19, fullName: "Baso Muh. H. Adriancy", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["4", "4", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-7", jerseyNumber: 7, fullName: "Daffa Lucky Rizqullah", position: "FLANK", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["37", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-8", jerseyNumber: 17, fullName: "Irwan", position: "ANCHOR", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-9", jerseyNumber: 11, fullName: "Rai'fah Nur Ramadhan", position: "FLANK", status: "S", yellowCard1Minute: "35", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-10", jerseyNumber: 5, fullName: "M. Hasif Ramadhan", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-11", jerseyNumber: 21, fullName: "M. Abdi Abdillah", position: "ANCHOR", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-12", jerseyNumber: 14, fullName: "Ahmad Faqih Jaelani", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-13", jerseyNumber: 18, fullName: "M. Rifqi Syaid M.", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["39", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "p-14", jerseyNumber: 22, fullName: "M. Fikri Fahrezi", position: "GK", status: "S", isGk: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
     ],
   },
   teamB: {
-    teamId: "team-2",
-    teamName: "AMYM (Black Steel)",
+    teamId: "b888505d-1368-46d7-94ff-c34b1bbc5814",
+    teamName: "AMYM U-16",
     jerseyColor: "Hitam / Merah",
     gkJerseyColor: "Biru",
     headCoach: "IHIP",
@@ -264,10 +337,10 @@ export const initialMatchReport: OfficialMatchReport = {
       { playerId: "pb-3", jerseyNumber: 10, fullName: "ILHAM", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
       { playerId: "pb-4", jerseyNumber: 5, fullName: "DANI", position: "PIVOT", status: "P", isCaptain: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
       { playerId: "pb-5", jerseyNumber: 22, fullName: "AFSEL", position: "FLANK", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["OG", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "pb-6", jerseyNumber: 7, fullName: "ALDY", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["21", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "pb-7", jerseyNumber: 20, fullName: "ALFARIZI", position: "ANCHOR", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "pb-8", jerseyNumber: 18, fullName: "HADI", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
-      { playerId: "pb-9", jerseyNumber: 13, fullName: "RISKI ADITIA", position: "PIVOT", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "pb-6", jerseyNumber: 9, fullName: "KHAIDIR", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "pb-7", jerseyNumber: 19, fullName: "FADHIL", position: "FLANK", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "pb-8", jerseyNumber: 7, fullName: "ALIF", position: "ANCHOR", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "pb-9", jerseyNumber: 13, fullName: "FARIS", position: "GK", status: "S", isGk: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
       { playerId: "pb-10", jerseyNumber: 11, fullName: "BAIM", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
       { playerId: "pb-11", jerseyNumber: 29, fullName: "NAUFAL", position: "ANCHOR", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
       { playerId: "pb-12", jerseyNumber: 8, fullName: "ALDO", position: "FLANK", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
@@ -279,20 +352,157 @@ export const initialMatchReport: OfficialMatchReport = {
   specialNotes: "Pertandingan berjalan tertib dan lancar sesuai regulasi AAFI 2026.",
 };
 
-export const matchReportsStore = writable<Record<string, OfficialMatchReport>>({
-  "m-1": initialMatchReport,
-});
+// Official Match Report for U-13: Seratai Academy vs AMYM U-13
+export const matchReportU13: OfficialMatchReport = {
+  matchId: "m-1789312408110",
+  competitionTitle: "Liga AAFI Paser 2026",
+  ageCategory: "U13",
+  matchDate: "2026-09-13",
+  venue: "GOR Sadurengas Tana Paser",
+  referee1: "MUKHLIS",
+  referee2: "DANANG",
+  referee3: "GALANG",
+  timeKeeper: "HENDRA",
+  matchCommissioner: "Drs. H. Bambang Suherman",
+  score1stA: 2,
+  score1stB: 1,
+  score2ndA: 1,
+  score2ndB: 1,
+  foulsA1: [true, false, false, false, false, false, false, false, false, false],
+  foulsA2: [true, true, false, false, false, false, false, false, false, false],
+  foulsB1: [true, false, false, false, false, false, false, false, false, false],
+  foulsB2: [true, false, false, false, false, false, false, false, false, false],
+  teamA: {
+    teamId: "9bddf20c-bcca-4dee-857b-930b8b25cc1c",
+    teamName: "Seratai Academy",
+    jerseyColor: "Biru",
+    gkJerseyColor: "Hitam",
+    headCoach: "Pelatih Seratai",
+    manager: "Manajer Seratai",
+    timeOut1stHalf: "14'",
+    timeOut2ndHalf: "31'",
+    isLocked: true,
+    submittedAt: "2026-09-13 14:00",
+    players: [
+      { playerId: "86e87759-abbe-4401-8adb-2dfc227f41b3", jerseyNumber: 5, fullName: "M. Rafa A.", position: "GK", status: "P", isGk: true, yellowCard1Minute: "25", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "ply-ser-1", jerseyNumber: 25, fullName: "Firza Bintang Prayoga", position: "FLANK", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["12", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "ply-ser-2", jerseyNumber: 26, fullName: "Arai Abdi Rizal", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["18", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "ply-ser-3", jerseyNumber: 28, fullName: "Muharikq Wildan", position: "ANCHOR", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "ply-ser-4", jerseyNumber: 4, fullName: "Nabil Perdana A.", position: "PIVOT", status: "S", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["31", "", "", "", "", "", "", "", "", ""] },
+    ],
+  },
+  teamB: {
+    teamId: "cfb27436-63a3-45d6-b0df-34fb7cc6bbdd",
+    teamName: "AMYM U-13",
+    jerseyColor: "Kuning",
+    gkJerseyColor: "Merah",
+    headCoach: "Pelatih AMYM",
+    manager: "Manajer AMYM",
+    timeOut1stHalf: "12'",
+    timeOut2ndHalf: "28'",
+    isLocked: true,
+    submittedAt: "2026-09-13 14:00",
+    players: [
+      { playerId: "ply-amym-1", jerseyNumber: 1, fullName: "Moh. Syamil Albarisith", position: "GK", status: "P", isGk: true, yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "ply-amym-2", jerseyNumber: 4, fullName: "Nafidz Azka F.", position: "PIVOT", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["15", "29", "", "", "", "", "", "", "", ""] },
+      { playerId: "ply-amym-3", jerseyNumber: 3, fullName: "Dzakiy Zaidan", position: "FLANK", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+      { playerId: "ply-amym-4", jerseyNumber: 2, fullName: "M. Yazid Az-Zauq", position: "ANCHOR", status: "P", yellowCard1Minute: "", yellowCard2Minute: "", redCardMinute: "", goals: ["", "", "", "", "", "", "", "", "", ""] },
+    ],
+  },
+  status: "FINALIZED",
+  specialNotes: "Pertandingan resmi Divisi U-13 Liga AAFI Paser 2026 berjalan tertib.",
+};
+
+// Helper to load persisted match reports
+function getStoredMatchReports(): Record<string, OfficialMatchReport> {
+  if (typeof window !== "undefined") {
+    try {
+      const cached = localStorage.getItem("aafi_match_reports");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn("Failed reading match reports from localStorage:", e);
+    }
+  }
+  return {
+    "m-1789312408110": matchReportU13,
+  };
+}
+
+export const matchReportsStore = writable<Record<string, OfficialMatchReport>>(getStoredMatchReports());
 
 export function saveOfficialMatchReport(report: OfficialMatchReport) {
-  matchReportsStore.update(store => ({
-    ...store,
-    [report.matchId]: report,
-  }));
+  matchReportsStore.update(store => {
+    const updated = {
+      ...store,
+      [report.matchId]: report,
+    };
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("aafi_match_reports", JSON.stringify(updated));
+      } catch (e) {
+        console.warn("Failed saving match reports to localStorage:", e);
+      }
+    }
+    return updated;
+  });
 }
 
 export function saveTeamDSP(matchId: string, teamSide: "teamA" | "teamB", dsp: TeamDSP) {
+  const currentMatch = get(matchesStore).find(m => m.id === matchId);
   matchReportsStore.update(store => {
-    const existing = store[matchId] || { ...initialMatchReport, matchId };
+    const existing = store[matchId] || {
+      matchId,
+      competitionTitle: currentMatch?.competitionTitle || "LIGA FUTSAL AAFI 2026",
+      ageCategory: currentMatch?.ageCategory || "U16",
+      matchDate: currentMatch?.matchDate || new Date().toISOString().slice(0, 10),
+      venue: currentMatch?.venue || "Lapangan Futsal Resmi",
+      referee1: "Wasit 1 (Utama)",
+      referee2: "Wasit 2 (Kedua)",
+      referee3: "Wasit 3 (Ketiga)",
+      timeKeeper: "Timekeeper Meja",
+      matchCommissioner: "Pengawas Pertandingan Resmi",
+      score1stA: 0,
+      score1stB: 0,
+      score2ndA: 0,
+      score2ndB: 0,
+      foulsA1: Array(14).fill(false),
+      foulsA2: Array(14).fill(false),
+      foulsB1: Array(14).fill(false),
+      foulsB2: Array(14).fill(false),
+      teamA: currentMatch?.dspTeamA && currentMatch.dspTeamA.players && currentMatch.dspTeamA.players.length > 0 ? currentMatch.dspTeamA : {
+        teamId: currentMatch?.homeTeam?.id || "team-home",
+        teamName: currentMatch?.homeTeam?.name || "Tim Tuan Rumah",
+        jerseyColor: "Putih / Hijau",
+        gkJerseyColor: "Kuning",
+        headCoach: currentMatch?.homeTeam?.headCoach || "Pelatih",
+        manager: "Manajer Tim",
+        timeOut1stHalf: "",
+        timeOut2ndHalf: "",
+        isLocked: false,
+        submittedAt: "",
+        players: [],
+      },
+      teamB: currentMatch?.dspTeamB && currentMatch.dspTeamB.players && currentMatch.dspTeamB.players.length > 0 ? currentMatch.dspTeamB : {
+        teamId: currentMatch?.awayTeam?.id || "team-away",
+        teamName: currentMatch?.awayTeam?.name || "Tim Tamu",
+        jerseyColor: "Hitam / Merah",
+        gkJerseyColor: "Biru",
+        headCoach: currentMatch?.awayTeam?.headCoach || "Pelatih",
+        manager: "Manajer Tim",
+        timeOut1stHalf: "",
+        timeOut2ndHalf: "",
+        isLocked: false,
+        submittedAt: "",
+        players: [],
+      },
+      status: "DRAFT",
+      specialNotes: "",
+    };
     return {
       ...store,
       [matchId]: {

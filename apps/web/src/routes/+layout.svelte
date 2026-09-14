@@ -174,18 +174,22 @@
     : "Panel Kontrol Operasional Asosiasi Akademi Futsal Indonesia";
 </script>
 
-<div class="min-h-screen bg-navy-950 flex text-slate-100 antialiased font-sans selection:bg-brand-500/30 selection:text-brand-300">
+<div class="min-h-screen bg-navy-950 flex text-slate-100 antialiased font-sans selection:bg-brand-500/30 selection:text-brand-300 print:bg-white print:text-black print:min-h-0 print:block">
   <!-- Modern Left Sidebar Navigation -->
-  <AdminSidebar />
+  <div class="print:hidden">
+    <AdminSidebar />
+  </div>
 
   <!-- Main View Area -->
-  <div class="flex-1 flex flex-col min-w-0">
-    <AdminHeader 
-      title={headerTitle}
-      subtitle={headerSubtitle}
-    />
+  <div class="flex-1 flex flex-col min-w-0 print:block">
+    <div class="print:hidden">
+      <AdminHeader 
+        title={headerTitle}
+        subtitle={headerSubtitle}
+      />
+    </div>
     
-    <main class="flex-1 p-6 sm:p-8 overflow-y-auto">
+    <main class="flex-1 p-6 sm:p-8 overflow-y-auto print:p-0 print:overflow-visible print:bg-white print:text-black">
       <slot />
     </main>
   </div>
@@ -193,7 +197,7 @@
 
 <!-- Live Real-Time Toast Notification -->
 {#if liveAlert.show}
-  <div class="fixed top-5 right-5 z-[9999] max-w-sm w-full animate-bounce">
+  <div class="print:hidden fixed top-5 right-5 z-[9999] max-w-sm w-full animate-bounce">
     <div class="p-4 rounded-2xl bg-gradient-to-r from-navy-950 via-navy-900 to-navy-950 border-2 {liveAlert.type === 'GOAL' ? 'border-brand-400 shadow-brand-500/40' : 'border-rose-400 shadow-rose-500/40'} shadow-2xl flex items-start space-x-3 backdrop-blur-xl">
       <div class="p-2.5 rounded-xl {liveAlert.type === 'GOAL' ? 'bg-brand-500/20 text-brand-300' : 'bg-rose-500/20 text-rose-300'} text-xl font-black">
         {liveAlert.type === 'GOAL' ? '⚽' : '⚠️'}

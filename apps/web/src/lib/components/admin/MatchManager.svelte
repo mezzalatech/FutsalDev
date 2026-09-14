@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import type { Match, DSPPlayer, MatchEvent } from "../../types";
+  import type { Match, DSPPlayer, MatchEvent, TeamDSP } from "../../types";
   import { 
     adjustLiveScore, 
     addMatchGoalEvent, 
@@ -11,9 +11,9 @@
     saveOfficialMatchReport, 
     academiesStore, 
     playersStore, 
-    matchesStore,
-    initialMatchReport 
+    matchesStore
   } from "../../stores/futsal";
+  import { validatePlayerAge } from "../../age-validator";
   import { updateMatchScoreApi } from "../../api";
   import MatchReportModal from "./MatchReportModal.svelte";
 
@@ -77,34 +77,60 @@
   $: if (selectedMatch && selectedMatch.id !== currentLoadedMatchId) {
     currentLoadedMatchId = selectedMatch.id;
     const report = $matchReportsStore[selectedMatch.id];
-    if (report) {
+    
+    // Check if match has goal events recorded (Single Source of Truth)
+    const goalEvents = (selectedMatch.events || []).filter(e => e.eventType === "GOAL" || e.eventType === "OWN_GOAL");
+    if (goalEvents.length > 0) {
+      let s1A = 0, s2A = 0, s1B = 0, s2B = 0;
+      for (const g of goalEvents) {
+        const isHome = g.teamId === selectedMatch.homeTeam.id;
+        const min = Number(g.minute) || 1;
+        if (isHome) {
+          if (min <= 20) s1A++;
+          else s2A++;
+        } else {
+          if (min <= 20) s1B++;
+          else s2B++;
+        }
+      }
+      score1stA = s1A;
+      score2ndA = s2A;
+      score1stB = s1B;
+      score2ndB = s2B;
+    } else if (report) {
       score1stA = typeof report.score1stA === "number" ? report.score1stA : Math.floor(selectedMatch.homeScore / 2);
       score1stB = typeof report.score1stB === "number" ? report.score1stB : Math.floor(selectedMatch.awayScore / 2);
       score2ndA = typeof report.score2ndA === "number" ? report.score2ndA : (selectedMatch.homeScore - score1stA);
       score2ndB = typeof report.score2ndB === "number" ? report.score2ndB : (selectedMatch.awayScore - score1stB);
-      foulsA1 = Array.isArray(report.foulsA1) ? report.foulsA1.filter(Boolean).length : 2;
-      foulsA2 = Array.isArray(report.foulsA2) ? report.foulsA2.filter(Boolean).length : 1;
-      foulsB1 = Array.isArray(report.foulsB1) ? report.foulsB1.filter(Boolean).length : 3;
-      foulsB2 = Array.isArray(report.foulsB2) ? report.foulsB2.filter(Boolean).length : 1;
     } else {
       score1stA = Math.floor(selectedMatch.homeScore / 2);
       score1stB = Math.floor(selectedMatch.awayScore / 2);
       score2ndA = selectedMatch.homeScore - score1stA;
       score2ndB = selectedMatch.awayScore - score1stB;
-      foulsA1 = 2;
-      foulsA2 = 1;
-      foulsB1 = 3;
-      foulsB2 = 1;
+    }
+
+    if (report) {
+      foulsA1 = Array.isArray(report.foulsA1) ? report.foulsA1.filter(Boolean).length : (typeof report.foulsA1 === "number" ? report.foulsA1 : 0);
+      foulsA2 = Array.isArray(report.foulsA2) ? report.foulsA2.filter(Boolean).length : (typeof report.foulsA2 === "number" ? report.foulsA2 : 0);
+      foulsB1 = Array.isArray(report.foulsB1) ? report.foulsB1.filter(Boolean).length : (typeof report.foulsB1 === "number" ? report.foulsB1 : 0);
+      foulsB2 = Array.isArray(report.foulsB2) ? report.foulsB2.filter(Boolean).length : (typeof report.foulsB2 === "number" ? report.foulsB2 : 0);
+    } else {
+      foulsA1 = 0;
+      foulsA2 = 0;
+      foulsB1 = 0;
+      foulsB2 = 0;
     }
 
     // Reset event logger inputs
     selectedGoalPlayer = null;
     goalCustomName = "";
+    isOwnGoal = false;
     selectedYellowPlayer = null;
     yellowCustomName = "";
     selectedRedPlayer = null;
     redCustomName = "";
   }
+
 
   function matchClubName(name1?: string, name2?: string): boolean {
     if (!name1 || !name2) return false;
@@ -127,17 +153,27 @@
     return words1.some(w1 => words2.some(w2 => w1.includes(w2) || w2.includes(w1)));
   }
 
+  function isMatchingClub(dspTeam: TeamDSP | undefined | null, targetTeam: { id?: string, name?: string } | undefined | null): boolean {
+    if (!dspTeam || !targetTeam) return false;
+    if (dspTeam.teamId && targetTeam.id && dspTeam.teamId === targetTeam.id) return true;
+    if (dspTeam.teamName && targetTeam.name && matchClubName(dspTeam.teamName, targetTeam.name)) return true;
+    return false;
+  }
+
   // Robust Roster Generator (Guarantees 12+ real or properly named squad players)
-  function getTeamRoster(teamId?: string, teamName?: string, currentDspPlayers?: DSPPlayer[]): DSPPlayer[] {
+  function getTeamRoster(teamId?: string, teamName?: string, currentDspPlayers?: DSPPlayer[], matchCat?: string): DSPPlayer[] {
     if (currentDspPlayers && currentDspPlayers.length > 0) {
       return currentDspPlayers;
     }
     const shortName = teamName ? teamName.split(" ")[0] : "Tim";
     
     const matched = $playersStore.filter(p => {
-      if (teamId && p.teamId === teamId) return true;
-      if (!p.teamName) return false;
-      return matchClubName(p.teamName, teamName);
+      const isClub = (teamId && p.teamId === teamId) || (p.teamName && matchClubName(p.teamName, teamName));
+      if (!isClub) return false;
+      if (matchCat && p.birthDate) {
+        return validatePlayerAge(p.birthDate, matchCat).eligible;
+      }
+      return true;
     });
 
     if (matched.length > 0) {
@@ -184,8 +220,23 @@
   }
 
   $: currentReport = selectedMatch ? $matchReportsStore[selectedMatch.id] : null;
-  $: homePlayers = getTeamRoster(selectedMatch?.homeTeam?.id, selectedMatch?.homeTeam?.name, currentReport?.teamA?.players);
-  $: awayPlayers = getTeamRoster(selectedMatch?.awayTeam?.id, selectedMatch?.awayTeam?.name, currentReport?.teamB?.players);
+  $: selectedMatchCat = selectedMatch?.ageCategory || "U16";
+  $: homeDspValid = isMatchingClub(currentReport?.teamA, selectedMatch?.homeTeam);
+  $: awayDspValid = isMatchingClub(currentReport?.teamB, selectedMatch?.awayTeam);
+  $: matchHomeDspValid = isMatchingClub(selectedMatch?.dspTeamA, selectedMatch?.homeTeam);
+  $: matchAwayDspValid = isMatchingClub(selectedMatch?.dspTeamB, selectedMatch?.awayTeam);
+  $: homePlayers = getTeamRoster(
+    selectedMatch?.homeTeam?.id, 
+    selectedMatch?.homeTeam?.name, 
+    homeDspValid ? currentReport?.teamA?.players : (matchHomeDspValid ? selectedMatch?.dspTeamA?.players : undefined),
+    selectedMatchCat
+  );
+  $: awayPlayers = getTeamRoster(
+    selectedMatch?.awayTeam?.id, 
+    selectedMatch?.awayTeam?.name, 
+    awayDspValid ? currentReport?.teamB?.players : (matchAwayDspValid ? selectedMatch?.dspTeamB?.players : undefined),
+    selectedMatchCat
+  );
 
   // ================= DEDICATED SEARCHABLE PLAYER SELECTOR MODAL =================
   let activePlayerPicker: {
@@ -250,6 +301,7 @@
 
   // ================= 1. GOAL LOGGER FORM STATE =================
   let goalTeamSide: "home" | "away" = "home";
+  let isOwnGoal: boolean = false;
   let selectedGoalPlayer: DSPPlayer | null = null;
   let goalCustomName = "";
   let goalMinute: number = 1;
@@ -257,12 +309,21 @@
   function handleAddGoal() {
     if (!selectedMatch) return;
     const isHome = goalTeamSide === "home";
-    const teamId = isHome ? selectedMatch.homeTeam.id : selectedMatch.awayTeam.id;
-    const teamName = isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name;
+    const beneficiaryTeamId = isHome ? selectedMatch.homeTeam.id : selectedMatch.awayTeam.id;
+    const beneficiaryTeamName = isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name;
+    const oppositeTeamName = isHome ? selectedMatch.awayTeam.name : selectedMatch.homeTeam.name;
 
-    const playerName = selectedGoalPlayer 
-      ? `#${selectedGoalPlayer.jerseyNumber} ${selectedGoalPlayer.fullName}` 
-      : (goalCustomName.trim() || `Pemain ${teamName}`);
+    let playerName = "";
+    if (isOwnGoal) {
+      const baseName = selectedGoalPlayer 
+        ? `#${selectedGoalPlayer.jerseyNumber} ${selectedGoalPlayer.fullName}` 
+        : (goalCustomName.trim() || `Pemain ${oppositeTeamName}`);
+      playerName = `${baseName} (OG)`;
+    } else {
+      playerName = selectedGoalPlayer 
+        ? `#${selectedGoalPlayer.jerseyNumber} ${selectedGoalPlayer.fullName}` 
+        : (goalCustomName.trim() || `Pemain ${beneficiaryTeamName}`);
+    }
 
     if (!selectedMatch.events) selectedMatch.events = [];
     selectedMatch.events = [
@@ -270,9 +331,10 @@
       {
         id: "ev-" + Date.now(),
         matchId: selectedMatch.id,
-        teamId,
+        teamId: beneficiaryTeamId,
+        playerId: selectedGoalPlayer ? selectedGoalPlayer.playerId : undefined,
         playerName,
-        eventType: "GOAL",
+        eventType: isOwnGoal ? "OWN_GOAL" : "GOAL",
         minute: Number(goalMinute) || 1,
       }
     ];
@@ -288,7 +350,89 @@
 
     selectedGoalPlayer = null;
     goalCustomName = "";
+    isOwnGoal = false;
     syncMatchStore();
+  }
+
+  // ================= ONE-TAP QUICK GOAL POPUP (HIGH SPEED) =================
+  let showQuickGoalModal = false;
+  let quickGoalTeamSide: "home" | "away" = "home";
+  let quickGoalHalf: 1 | 2 = 1;
+  let quickGoalMinute: number = 1;
+
+  function openQuickGoalModal(side: "home" | "away", half: 1 | 2) {
+    quickGoalTeamSide = side;
+    quickGoalHalf = half;
+    
+    if (timerRunning && timerSeconds < 1200) {
+      const elapsed = 1200 - timerSeconds;
+      const curMin = Math.floor(elapsed / 60) + (half === 2 ? 20 : 0);
+      quickGoalMinute = Math.max(1, Math.min(40, curMin));
+    } else {
+      quickGoalMinute = half === 1 ? 10 : 25;
+    }
+    
+    showQuickGoalModal = true;
+  }
+
+  function handleRecordQuickGoal(player: DSPPlayer | null, isOg: boolean = false, isScoreOnly: boolean = false) {
+    if (!selectedMatch) return;
+    const isHome = quickGoalTeamSide === "home";
+    const targetTeam = isHome ? selectedMatch.homeTeam : selectedMatch.awayTeam;
+    const oppositeTeam = isHome ? selectedMatch.awayTeam : selectedMatch.homeTeam;
+    const beneficiaryTeamId = targetTeam.id;
+
+    let playerName = "";
+    let playerId: string | undefined = undefined;
+
+    if (isScoreOnly) {
+      playerName = `Pemain ${targetTeam.name}`;
+    } else if (isOg) {
+      playerName = player ? `#${player.jerseyNumber} ${player.fullName} (OG)` : `Gol Bunuh Diri (${oppositeTeam.name})`;
+      playerId = player ? player.playerId : undefined;
+    } else {
+      playerName = player ? `#${player.jerseyNumber} ${player.fullName}` : `Pemain ${targetTeam.name}`;
+      playerId = player ? player.playerId : undefined;
+    }
+
+    if (!selectedMatch.events) selectedMatch.events = [];
+    selectedMatch.events = [
+      ...selectedMatch.events,
+      {
+        id: "ev-" + Date.now(),
+        matchId: selectedMatch.id,
+        teamId: beneficiaryTeamId,
+        playerId,
+        playerName,
+        eventType: isOg ? "OWN_GOAL" : "GOAL",
+        minute: Number(quickGoalMinute) || (quickGoalHalf === 1 ? 10 : 25),
+      }
+    ];
+
+    if (isHome) {
+      if (quickGoalHalf === 1) score1stA += 1;
+      else score2ndA += 1;
+    } else {
+      if (quickGoalHalf === 1) score1stB += 1;
+      else score2ndB += 1;
+    }
+
+    if (playerId && !isOg) {
+      playersStore.update(list => list.map(p => {
+        if (p.id === playerId) {
+          return { ...p, goals: Number(p.goals || 0) + 1 };
+        }
+        return p;
+      }));
+    }
+
+    syncMatchStore();
+    showQuickGoalModal = false;
+
+    saveNotification = `⚽ Gol Tercatat: ${playerName} (Menit ${quickGoalMinute}')!`;
+    setTimeout(() => {
+      if (saveNotification.startsWith("⚽ Gol")) saveNotification = "";
+    }, 2500);
   }
 
   // ================= 2. YELLOW CARD LOGGER STATE =================
@@ -361,12 +505,50 @@
 
   function removeEvent(eventId: string) {
     if (!selectedMatch || !selectedMatch.events) return;
+    const ev = selectedMatch.events.find(e => e.id === eventId);
+    if (ev && (ev.eventType === "GOAL" || ev.eventType === "OWN_GOAL")) {
+      const isHome = ev.teamId === selectedMatch.homeTeam.id;
+      const min = Number(ev.minute) || 1;
+      if (isHome) {
+        if (min <= 20) score1stA = Math.max(0, score1stA - 1);
+        else score2ndA = Math.max(0, score2ndA - 1);
+      } else {
+        if (min <= 20) score1stB = Math.max(0, score1stB - 1);
+        else score2ndB = Math.max(0, score2ndB - 1);
+      }
+    }
     selectedMatch.events = selectedMatch.events.filter(e => e.id !== eventId);
     syncMatchStore();
   }
 
+  function syncScoreFromGoalEvents() {
+    if (!selectedMatch) return;
+    const goalEvents = (selectedMatch.events || []).filter(e => e.eventType === "GOAL" || e.eventType === "OWN_GOAL");
+    let s1A = 0, s2A = 0, s1B = 0, s2B = 0;
+    for (const g of goalEvents) {
+      const isHome = g.teamId === selectedMatch.homeTeam.id;
+      const min = Number(g.minute) || 1;
+      if (isHome) {
+        if (min <= 20) s1A++;
+        else s2A++;
+      } else {
+        if (min <= 20) s1B++;
+        else s2B++;
+      }
+    }
+    score1stA = s1A;
+    score2ndA = s2A;
+    score1stB = s1B;
+    score2ndB = s2B;
+    syncMatchStore();
+    saveNotification = `🔄 Skor disinkronkan sesuai daftar gol: (${s1A + s2A} - ${s1B + s2B})!`;
+    setTimeout(() => { if (saveNotification.startsWith("🔄")) saveNotification = ""; }, 3500);
+  }
+
   function syncMatchStore() {
     if (!selectedMatch) return;
+    selectedMatch.homeScore = totalScoreA;
+    selectedMatch.awayScore = totalScoreB;
     matchesStore.update(list => list.map(m => m.id === selectedMatch.id ? { 
       ...m, 
       homeScore: totalScoreA, 
@@ -393,16 +575,48 @@
     } : m));
 
     matchReportsStore.update(store => {
-      const existing = store[selectedMatch.id] || {
-        ...initialMatchReport,
-        matchId: selectedMatch.id,
-        competitionTitle: selectedMatch.competitionTitle,
-        venue: selectedMatch.venue,
+      const existing = store[selectedMatch.id];
+      const validStoredA = isMatchingClub(existing?.teamA, selectedMatch.homeTeam) ? existing?.teamA : null;
+      const validStoredB = isMatchingClub(existing?.teamB, selectedMatch.awayTeam) ? existing?.teamB : null;
+      const validMatchA = isMatchingClub(selectedMatch.dspTeamA, selectedMatch.homeTeam) ? selectedMatch.dspTeamA : null;
+      const validMatchB = isMatchingClub(selectedMatch.dspTeamB, selectedMatch.awayTeam) ? selectedMatch.dspTeamB : null;
+
+      const teamA = validStoredA || validMatchA || {
+        teamId: selectedMatch.homeTeam.id,
+        teamName: selectedMatch.homeTeam.name,
+        jerseyColor: "Putih / Hijau",
+        gkJerseyColor: "Kuning",
+        headCoach: selectedMatch.homeTeam.headCoach || "Pelatih",
+        manager: "Manajer Tim",
+        timeOut1stHalf: "",
+        timeOut2ndHalf: "",
+        isLocked: false,
+        submittedAt: "",
+        players: homePlayers,
       };
+
+      const teamB = validStoredB || validMatchB || {
+        teamId: selectedMatch.awayTeam.id,
+        teamName: selectedMatch.awayTeam.name,
+        jerseyColor: "Hitam / Merah",
+        gkJerseyColor: "Biru",
+        headCoach: selectedMatch.awayTeam.headCoach || "Pelatih",
+        manager: "Manajer Tim",
+        timeOut1stHalf: "",
+        timeOut2ndHalf: "",
+        isLocked: false,
+        submittedAt: "",
+        players: awayPlayers,
+      };
+
       return {
         ...store,
         [selectedMatch.id]: {
-          ...existing,
+          ...(existing || {}),
+          matchId: selectedMatch.id,
+          competitionTitle: selectedMatch.competitionTitle,
+          venue: selectedMatch.venue,
+          matchDate: selectedMatch.matchDate,
           score1stA,
           score1stB,
           score2ndA,
@@ -411,7 +625,15 @@
           foulsA2: Array.from({ length: 14 }, (_, i) => i < foulsA2),
           foulsB1: Array.from({ length: 14 }, (_, i) => i < foulsB1),
           foulsB2: Array.from({ length: 14 }, (_, i) => i < foulsB2),
-          status: finalize ? "FINALIZED" : existing.status,
+          status: finalize ? "FINALIZED" : (existing?.status || "DRAFT"),
+          teamA: {
+            ...teamA,
+            players: homePlayers,
+          },
+          teamB: {
+            ...teamB,
+            players: awayPlayers,
+          },
         }
       };
     });
@@ -621,7 +843,7 @@
                     {selectedMatch.homeTeam.name} vs {selectedMatch.awayTeam.name}
                   </span>
                   <span class="text-xs font-mono font-bold text-brand-300 bg-navy-950 px-2 py-0.5 rounded border border-brand-500/20">
-                    Skor: {selectedMatch.homeScore} - {selectedMatch.awayScore}
+                    Skor: {totalScoreA} - {totalScoreB}
                   </span>
                 </div>
                 <p class="text-xs text-teal-300/60 font-mono mt-0.5 truncate">
@@ -745,7 +967,7 @@
                   <div class="flex items-center space-x-1">
                     <button type="button" on:click={() => score1stA = Math.max(0, score1stA - 1)} class="w-8 h-8 rounded-lg bg-navy-950 hover:bg-navy-800 text-white font-bold border border-white/10">-</button>
                     <input type="number" min="0" bind:value={score1stA} class="w-14 text-center font-mono font-black text-lg text-brand-300 bg-navy-950 rounded-lg py-1 border border-brand-500/30 focus:outline-none" />
-                    <button type="button" on:click={() => score1stA += 1} class="w-8 h-8 rounded-lg bg-brand-500 hover:bg-brand-400 text-navy-950 font-black">+</button>
+                    <button type="button" on:click={() => openQuickGoalModal('home', 1)} title="Catat Gol Cepat (1-Tap)" class="w-8 h-8 rounded-lg bg-brand-500 hover:bg-brand-400 text-navy-950 font-black shadow-lg shadow-brand-500/20 active:scale-95 transition">+</button>
                   </div>
                 </div>
 
@@ -768,7 +990,7 @@
                   <div class="flex items-center space-x-1">
                     <button type="button" on:click={() => score2ndA = Math.max(0, score2ndA - 1)} class="w-8 h-8 rounded-lg bg-navy-950 hover:bg-navy-800 text-white font-bold border border-white/10">-</button>
                     <input type="number" min="0" bind:value={score2ndA} class="w-14 text-center font-mono font-black text-lg text-brand-300 bg-navy-950 rounded-lg py-1 border border-brand-500/30 focus:outline-none" />
-                    <button type="button" on:click={() => score2ndA += 1} class="w-8 h-8 rounded-lg bg-brand-500 hover:bg-brand-400 text-navy-950 font-black">+</button>
+                    <button type="button" on:click={() => openQuickGoalModal('home', 2)} title="Catat Gol Cepat (1-Tap)" class="w-8 h-8 rounded-lg bg-brand-500 hover:bg-brand-400 text-navy-950 font-black shadow-lg shadow-brand-500/20 active:scale-95 transition">+</button>
                   </div>
                 </div>
 
@@ -813,7 +1035,7 @@
                   <div class="flex items-center space-x-1">
                     <button type="button" on:click={() => score1stB = Math.max(0, score1stB - 1)} class="w-8 h-8 rounded-lg bg-navy-950 hover:bg-navy-800 text-white font-bold border border-white/10">-</button>
                     <input type="number" min="0" bind:value={score1stB} class="w-14 text-center font-mono font-black text-lg text-teal-300 bg-navy-950 rounded-lg py-1 border border-teal-500/30 focus:outline-none" />
-                    <button type="button" on:click={() => score1stB += 1} class="w-8 h-8 rounded-lg bg-teal-400 hover:bg-teal-300 text-navy-950 font-black">+</button>
+                    <button type="button" on:click={() => openQuickGoalModal('away', 1)} title="Catat Gol Cepat (1-Tap)" class="w-8 h-8 rounded-lg bg-teal-400 hover:bg-teal-300 text-navy-950 font-black shadow-lg shadow-teal-500/20 active:scale-95 transition">+</button>
                   </div>
                 </div>
 
@@ -836,7 +1058,7 @@
                   <div class="flex items-center space-x-1">
                     <button type="button" on:click={() => score2ndB = Math.max(0, score2ndB - 1)} class="w-8 h-8 rounded-lg bg-navy-950 hover:bg-navy-800 text-white font-bold border border-white/10">-</button>
                     <input type="number" min="0" bind:value={score2ndB} class="w-14 text-center font-mono font-black text-lg text-teal-300 bg-navy-950 rounded-lg py-1 border border-teal-500/30 focus:outline-none" />
-                    <button type="button" on:click={() => score2ndB += 1} class="w-8 h-8 rounded-lg bg-teal-400 hover:bg-teal-300 text-navy-950 font-black">+</button>
+                    <button type="button" on:click={() => openQuickGoalModal('away', 2)} title="Catat Gol Cepat (1-Tap)" class="w-8 h-8 rounded-lg bg-teal-400 hover:bg-teal-300 text-navy-950 font-black shadow-lg shadow-teal-500/20 active:scale-95 transition">+</button>
                   </div>
                 </div>
 
@@ -893,24 +1115,55 @@
 
         <!-- 4. PENCATATAN PENCETAK GOL (CLEAN ROW, SEARCHABLE MODAL, NO CATEGORIES) -->
         <div class="glass-panel p-5 sm:p-7 rounded-3xl border border-brand-500/20 shadow-2xl space-y-5">
-          <div class="flex justify-between items-center pb-3 border-b border-white/10">
+          <!-- Section Title Bar -->
+          <div class="flex flex-wrap justify-between items-center pb-2 border-b border-white/10 gap-2">
             <h3 class="text-sm font-black text-white uppercase tracking-wider font-heading flex items-center space-x-2">
-              <span class="text-base">⚽</span>
+              <span class="text-lg">⚽</span>
               <span>Pencatatan Gol Pertandingan</span>
             </h3>
-            <span class="text-xs text-brand-300 font-mono font-bold">
-              Total Tercatat: {(selectedMatch.events || []).filter(e => e.eventType === 'GOAL').length} Gol
-            </span>
+            <div class="flex items-center space-x-2 sm:space-x-3">
+              <button 
+                type="button" 
+                on:click={syncScoreFromGoalEvents}
+                class="text-[11px] font-bold text-teal-300 hover:text-white bg-navy-900 hover:bg-navy-800 px-2.5 py-1 rounded-xl border border-teal-500/30 transition flex items-center space-x-1 shadow-sm"
+                title="Kalkulasi ulang skor babak 1 & 2 dari seluruh daftar gol tercatat"
+              >
+                <span>🔄</span>
+                <span>Sinkronkan Skor</span>
+              </button>
+              <span class="text-xs text-brand-300 font-mono font-bold bg-navy-950 px-2.5 py-1 rounded-xl border border-brand-500/20">
+                Total Tercatat: {(selectedMatch.events || []).filter(e => e.eventType === 'GOAL' || e.eventType === 'OWN_GOAL').length} Gol
+              </span>
+            </div>
           </div>
 
           <!-- Clean Form Input Bar -->
           <div class="p-4 sm:p-5 rounded-2xl bg-navy-950/80 border border-brand-500/25 space-y-3">
-            <span class="text-[11px] font-bold text-teal-300 uppercase font-mono block">+ Tambah Gol Baru:</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-teal-300 uppercase font-mono block">+ Tambah Gol Baru:</span>
+              
+              <!-- Checkbox Gol Bunuh Diri (OG) -->
+              <label class="inline-flex items-center space-x-2 cursor-pointer bg-navy-900/80 hover:bg-navy-900 px-2.5 py-1 rounded-xl border {isOwnGoal ? 'border-amber-400 bg-amber-950/30 shadow-md shadow-amber-500/10' : 'border-white/10'} transition">
+                <input 
+                  type="checkbox" 
+                  bind:checked={isOwnGoal} 
+                  on:change={() => { selectedGoalPlayer = null; goalCustomName = ""; }}
+                  class="rounded accent-amber-400 w-3.5 h-3.5 cursor-pointer"
+                />
+                <span class="text-[11px] font-bold {isOwnGoal ? 'text-amber-300' : 'text-white/70'} select-none flex items-center space-x-1">
+                  {#if isOwnGoal}<span>⚠️</span>{/if}
+                  <span>Gol Bunuh Diri (OG)</span>
+                </span>
+              </label>
+            </div>
             
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
               
-              <!-- 1. Pilih Tim Pelaku -->
+              <!-- 1. Tim Penerima Skor -->
               <div class="sm:col-span-3">
+                <label class="text-[10px] text-white/50 block mb-1 font-mono">
+                  {isOwnGoal ? 'Tim Skor Bertambah:' : 'Tim Pencetak Gol:'}
+                </label>
                 <select 
                   bind:value={goalTeamSide}
                   on:change={() => { selectedGoalPlayer = null; goalCustomName = ""; }}
@@ -923,23 +1176,32 @@
 
               <!-- 2. Searchable Player Picker Trigger Field -->
               <div class="sm:col-span-5">
+                <label class="text-[10px] text-white/50 block mb-1 font-mono">
+                  {isOwnGoal ? '⚠️ Pemain Lawan (Pelaku OG):' : 'Pencetak Gol:'}
+                </label>
                 <button 
                   type="button" 
-                  on:click={() => openPlayerPicker("GOAL", goalTeamSide)}
-                  class="w-full bg-navy-900 border border-white/15 hover:border-brand-400 focus:border-brand-400 rounded-xl px-3.5 py-2.5 text-xs font-bold text-left transition flex items-center justify-between"
+                  on:click={() => openPlayerPicker("GOAL", isOwnGoal ? (goalTeamSide === "home" ? "away" : "home") : goalTeamSide)}
+                  class="w-full bg-navy-900 border {isOwnGoal ? 'border-amber-500/50 hover:border-amber-400' : 'border-white/15 hover:border-brand-400'} focus:border-brand-400 rounded-xl px-3.5 py-2.5 text-xs font-bold text-left transition flex items-center justify-between"
                 >
                   <div class="flex items-center space-x-2 truncate">
                     {#if selectedGoalPlayer}
-                      <span class="px-1.5 py-0.5 rounded bg-brand-500 text-navy-950 font-black font-mono text-[10px]">#{selectedGoalPlayer.jerseyNumber}</span>
+                      <span class="px-1.5 py-0.5 rounded {isOwnGoal ? 'bg-amber-400 text-navy-950' : 'bg-brand-500 text-navy-950'} font-black font-mono text-[10px]">#{selectedGoalPlayer.jerseyNumber}</span>
                       <span class="truncate font-bold text-white">{selectedGoalPlayer.fullName}</span>
-                      <span class="text-[9px] text-teal-300/60 font-mono">({selectedGoalPlayer.position})</span>
+                      {#if isOwnGoal}
+                        <span class="text-[9px] text-amber-300 font-mono font-bold">(OG)</span>
+                      {:else}
+                        <span class="text-[9px] text-teal-300/60 font-mono">({selectedGoalPlayer.position})</span>
+                      {/if}
                     {:else if goalCustomName}
-                      <span class="truncate text-brand-300 font-bold">👤 {goalCustomName}</span>
+                      <span class="truncate text-brand-300 font-bold">👤 {goalCustomName} {isOwnGoal ? '(OG)' : ''}</span>
                     {:else}
-                      <span class="text-white/40">🔍 Cari & Pilih Pencetak Gol...</span>
+                      <span class="text-white/40">
+                        {isOwnGoal ? '🔍 Pilih Pemain Lawan (OG)...' : '🔍 Cari & Pilih Pencetak Gol...'}
+                      </span>
                     {/if}
                   </div>
-                  <span class="text-[11px] text-brand-300 font-bold shrink-0 ml-1">
+                  <span class="text-[11px] {isOwnGoal ? 'text-amber-300' : 'text-brand-300'} font-bold shrink-0 ml-1">
                     {selectedGoalPlayer || goalCustomName ? 'Ganti' : 'Pilih'}
                   </span>
                 </button>
@@ -947,6 +1209,7 @@
 
               <!-- 3. Menit Kejadian -->
               <div class="sm:col-span-2">
+                <label class="text-[10px] text-white/50 block mb-1 font-mono">Menit:</label>
                 <div class="flex items-center space-x-1">
                   <input 
                     type="number" 
@@ -961,13 +1224,13 @@
               </div>
 
               <!-- 4. Tombol Eksekusi Tambah Gol -->
-              <div class="sm:col-span-2">
+              <div class="sm:col-span-2 self-end">
                 <button 
                   type="button" 
                   on:click={handleAddGoal}
-                  class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 text-navy-950 font-black text-xs shadow-md transition"
+                  class="w-full py-2.5 rounded-xl {isOwnGoal ? 'bg-gradient-to-r from-amber-500 to-orange-400 hover:from-amber-400 text-navy-950 font-black' : 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 text-navy-950 font-black'} text-xs shadow-md transition"
                 >
-                  + Catat Gol
+                  {isOwnGoal ? '+ Catat OG' : '+ Catat Gol'}
                 </button>
               </div>
 
@@ -976,17 +1239,23 @@
 
           <!-- List Gol Tercatat -->
           <div class="space-y-2">
-            {#if (selectedMatch.events || []).filter(e => e.eventType === 'GOAL').length > 0}
+            {#if (selectedMatch.events || []).filter(e => e.eventType === 'GOAL' || e.eventType === 'OWN_GOAL').length > 0}
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {#each (selectedMatch.events || []).filter(e => e.eventType === 'GOAL') as ev}
+                {#each (selectedMatch.events || []).filter(e => e.eventType === 'GOAL' || e.eventType === 'OWN_GOAL') as ev}
                   {@const isHome = ev.teamId === selectedMatch.homeTeam.id}
-                  <div class="p-3 rounded-2xl bg-navy-900/60 border border-white/5 flex items-center justify-between">
+                  {@const isOG = ev.eventType === 'OWN_GOAL' || ev.playerName.includes('(OG)')}
+                  <div class="p-3 rounded-2xl bg-navy-900/60 border {isOG ? 'border-amber-500/30 bg-amber-950/15' : 'border-white/5'} flex items-center justify-between">
                     <div class="flex items-center space-x-2.5 min-w-0">
-                      <span class="text-base">⚽</span>
+                      <span class="text-base">{isOG ? '⚠️' : '⚽'}</span>
                       <div class="min-w-0">
-                        <span class="text-xs font-bold text-white block truncate">{ev.playerName}</span>
-                        <span class="text-[10px] text-teal-300/70 font-mono">
-                          Menit ke-{ev.minute}' • {isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name}
+                        <div class="flex items-center space-x-1.5 truncate">
+                          <span class="text-xs font-bold text-white truncate">{ev.playerName}</span>
+                          {#if isOG}
+                            <span class="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-mono text-[9px] font-bold shrink-0">OG</span>
+                          {/if}
+                        </div>
+                        <span class="text-[10px] text-teal-300/70 font-mono block truncate">
+                          Menit ke-{ev.minute}' • {isOG ? `Gol untuk ${isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name}` : (isHome ? selectedMatch.homeTeam.name : selectedMatch.awayTeam.name)}
                         </span>
                       </div>
                     </div>
@@ -1315,7 +1584,7 @@
                 <div class="pt-2 border-t border-white/5 flex flex-wrap items-center gap-2">
                   {#each match.events as ev}
                     <span class="inline-flex items-center space-x-1 text-[11px] px-2 py-0.5 rounded-lg bg-navy-900 border border-white/5 text-white/80">
-                      <span>{ev.eventType === 'GOAL' ? '⚽' : ev.eventType === 'YELLOW_CARD' ? '🟨' : '🟥'}</span>
+                      <span>{ev.eventType === 'GOAL' ? '⚽' : ev.eventType === 'OWN_GOAL' ? '⚠️' : ev.eventType === 'YELLOW_CARD' ? '🟨' : '🟥'}</span>
                       <span class="font-bold">{ev.playerName}</span>
                       <span class="text-teal-300/60 font-mono">({ev.minute}')</span>
                     </span>
@@ -1360,13 +1629,18 @@
         <div class="flex justify-between items-center pb-3 border-b border-white/10">
           <div class="flex items-center space-x-2.5">
             <span class="text-2xl">
-              {activePlayerPicker.target === 'GOAL' ? '⚽' : activePlayerPicker.target === 'YELLOW_CARD' ? '🟨' : '🟥'}
+              {activePlayerPicker.target === 'GOAL' ? (isOwnGoal ? '⚠️' : '⚽') : activePlayerPicker.target === 'YELLOW_CARD' ? '🟨' : '🟥'}
             </span>
             <div>
               <h3 class="text-base font-black text-white font-heading">
-                {activePlayerPicker.target === 'GOAL' ? 'Pilih Pencetak Gol' : activePlayerPicker.target === 'YELLOW_CARD' ? 'Pilih Penerima Kartu Kuning' : 'Pilih Penerima Kartu Merah'}
+                {activePlayerPicker.target === 'GOAL' ? (isOwnGoal ? 'Pilih Pemain Lawan (Gol Bunuh Diri)' : 'Pilih Pencetak Gol') : activePlayerPicker.target === 'YELLOW_CARD' ? 'Pilih Penerima Kartu Kuning' : 'Pilih Penerima Kartu Merah'}
               </h3>
-              <p class="text-xs text-teal-300/70 font-mono">Tim: <strong class="text-brand-300">{pickerTeamName}</strong></p>
+              <p class="text-xs text-teal-300/70 font-mono flex items-center space-x-1.5">
+                <span>Tim: <strong class="text-brand-300">{pickerTeamName}</strong></span>
+                {#if activePlayerPicker.target === 'GOAL' && isOwnGoal}
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold">⚠️ Gol Bunuh Diri</span>
+                {/if}
+              </p>
             </div>
           </div>
           <button 
@@ -1567,6 +1841,120 @@
   <!-- Modal Berita Acara Resmi Format Excel AAFI -->
   {#if showOfficialReportModal && selectedMatch}
     <MatchReportModal match={selectedMatch} onClose={() => showOfficialReportModal = false} />
+  {/if}
+
+  <!-- ================= ONE-TAP LIGHTNING QUICK GOAL MODAL ================= -->
+  {#if showQuickGoalModal && selectedMatch}
+    {@const activeTeam = quickGoalTeamSide === 'home' ? selectedMatch.homeTeam : selectedMatch.awayTeam}
+    {@const activePlayers = quickGoalTeamSide === 'home' ? homePlayers : awayPlayers}
+    <div class="fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150">
+      <div class="glass-panel max-w-xl w-full rounded-3xl p-5 sm:p-6 border-2 {quickGoalTeamSide === 'home' ? 'border-brand-400/50' : 'border-teal-400/50'} bg-navy-950/95 shadow-2xl space-y-4 text-slate-100">
+        
+        <!-- Header -->
+        <div class="flex justify-between items-start pb-3 border-b border-white/10">
+          <div class="flex items-center space-x-3">
+            <img src={activeTeam.logoUrl} alt="" class="w-10 h-10 rounded-2xl object-cover border border-white/20 bg-navy-900 p-0.5" />
+            <div>
+              <div class="flex items-center space-x-2">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase {quickGoalTeamSide === 'home' ? 'bg-brand-500 text-navy-950' : 'bg-teal-400 text-navy-950'}">
+                  ⚽ GOL: {activeTeam.name}
+                </span>
+                <span class="text-xs text-teal-200/80 font-mono font-bold">Babak {quickGoalHalf}</span>
+              </div>
+              <h3 class="text-sm font-black text-white font-heading mt-0.5">
+                Pilih Pemain Pencetak Gol (1-Tap Selesai)
+              </h3>
+            </div>
+          </div>
+
+          <button 
+            type="button" 
+            on:click={() => showQuickGoalModal = false}
+            class="text-white/60 hover:text-white p-1 rounded-lg text-sm"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Minute Selector & Quick Skip -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-2.5 rounded-2xl bg-navy-900/80 border border-white/10 text-xs">
+          <div class="flex items-center space-x-2">
+            <span class="font-bold text-teal-300">⏱️ Menit Gol:</span>
+            <input 
+              type="number" 
+              min="1" 
+              max="50" 
+              bind:value={quickGoalMinute} 
+              class="w-16 bg-navy-950 border border-brand-400/40 rounded-xl px-2 py-1 text-center font-mono font-black text-brand-300 text-sm focus:outline-none"
+            />
+            <span class="text-[11px] text-teal-300/60 font-mono">Menit</span>
+          </div>
+
+          <div class="flex items-center space-x-2">
+            <!-- Skip Option: Increase score without recording player name -->
+            <button 
+              type="button" 
+              on:click={() => handleRecordQuickGoal(null, false, true)}
+              class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] transition"
+              title="Tambah skor +1 langsung tanpa merekam nama pemain"
+            >
+              ⚡ Tambah Skor Saja
+            </button>
+            <button 
+              type="button" 
+              on:click={() => handleRecordQuickGoal(null, true, false)}
+              class="px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 font-bold text-[11px] transition"
+              title="Catat sebagai gol bunuh diri"
+            >
+              🔴 OG (Bunuh Diri)
+            </button>
+          </div>
+        </div>
+
+        <!-- Grid of 1-Tap Player Badges -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-bold text-teal-200/70 uppercase tracking-wider flex items-center justify-between">
+            <span>Daftar Pemain DSP ({activePlayers.length} Atlet)</span>
+            <span class="text-[10px] text-brand-300 font-normal">👉 Klik nama pemain untuk catat instan</span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto custom-scrollbar p-1">
+            {#each activePlayers as p}
+              <button 
+                type="button" 
+                on:click={() => handleRecordQuickGoal(p, false, false)}
+                class="text-left p-2.5 rounded-2xl bg-navy-900/90 hover:bg-brand-500/20 border border-brand-500/20 hover:border-brand-400 transition-all flex items-center space-x-2.5 group active:scale-95 shadow-md"
+              >
+                <div class="w-8 h-8 rounded-xl bg-navy-950 border border-brand-500/30 flex items-center justify-center font-mono font-black text-brand-300 text-xs shrink-0 group-hover:bg-brand-500 group-hover:text-navy-950 transition">
+                  #{p.jerseyNumber || '-'}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-bold text-white group-hover:text-brand-300 truncate">
+                    {p.fullName}
+                  </div>
+                  <div class="text-[10px] text-teal-300/60 font-mono">
+                    {p.position || 'FLANK'} • {p.status === 'P' ? 'Inti' : 'Cad'} {p.isCaptain ? '👑' : ''}
+                  </div>
+                </div>
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="pt-2 border-t border-white/10 flex justify-between items-center text-xs text-teal-200/60">
+          <span>💡 1-klik pada nama pemain langsung merekam skor & Top Skor liga</span>
+          <button 
+            type="button" 
+            on:click={() => showQuickGoalModal = false}
+            class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/70"
+          >
+            Batal
+          </button>
+        </div>
+
+      </div>
+    </div>
   {/if}
 
 </div>

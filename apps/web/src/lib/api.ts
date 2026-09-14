@@ -124,15 +124,71 @@ export async function fetchClubAccountsApi(): Promise<any[]> {
   }
 }
 
-export async function fetchStandings(): Promise<StandingRow[]> {
+export async function fetchStandings(params?: { competitionId?: string; ageCategory?: string }): Promise<StandingRow[]> {
   try {
-    const res = await fetch(`${API_BASE}/standings`);
+    const searchParams = new URLSearchParams();
+    if (params?.competitionId) searchParams.set("competitionId", params.competitionId);
+    if (params?.ageCategory) searchParams.set("ageCategory", params.ageCategory);
+    const qs = searchParams.toString() ? `?${searchParams.toString()}` : "";
+    const res = await fetch(`${API_BASE}/standings${qs}`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
     return mockStandings;
   } catch {
     return mockStandings;
+  }
+}
+
+export async function fetchFullStandings(params?: { competitionId?: string; ageCategory?: string }): Promise<{
+  standings: StandingRow[];
+  competitions: any[];
+  stats: {
+    totalMatches: number;
+    totalGoals: number;
+    avgGoals: string;
+    leader: { name: string; points: number; logo: string } | null;
+    bestAttack: { name: string; goals: number; logo: string } | null;
+    bestDefense: { name: string; goalsAgainst: number; logo: string } | null;
+  };
+  topScorers: TopScorer[];
+}> {
+  try {
+    const searchParams = new URLSearchParams();
+    if (params?.competitionId) searchParams.set("competitionId", params.competitionId);
+    if (params?.ageCategory) searchParams.set("ageCategory", params.ageCategory);
+    const qs = searchParams.toString() ? `?${searchParams.toString()}` : "";
+    const res = await fetch(`${API_BASE}/standings${qs}`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success) {
+      return {
+        standings: Array.isArray(json.data) ? json.data : [],
+        competitions: Array.isArray(json.competitions) ? json.competitions : [],
+        stats: json.stats || {
+          totalMatches: 0,
+          totalGoals: 0,
+          avgGoals: "0.0",
+          leader: null,
+          bestAttack: null,
+          bestDefense: null,
+        },
+        topScorers: Array.isArray(json.topScorers) ? json.topScorers : [],
+      };
+    }
+    return {
+      standings: mockStandings,
+      competitions: [],
+      stats: { totalMatches: 0, totalGoals: 0, avgGoals: "0.0", leader: null, bestAttack: null, bestDefense: null },
+      topScorers: mockTopScorers,
+    };
+  } catch {
+    return {
+      standings: mockStandings,
+      competitions: [],
+      stats: { totalMatches: 0, totalGoals: 0, avgGoals: "0.0", leader: null, bestAttack: null, bestDefense: null },
+      topScorers: mockTopScorers,
+    };
   }
 }
 

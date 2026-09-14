@@ -4,17 +4,17 @@
 
 :root {
   --font-ubuntu: "Ubuntu", sans-serif;
-  --color-tosca-primary: #00CED1;
-  --color-tosca-sea: #20B2AA;
-  --color-tosca-deep: #00C5CD;
-  --color-tosca-light: #40E0D0;
-  --color-ocean-dark: #031114;
+  --color-sapphire-primary: #2563eb;
+  --color-sapphire-deep: #1d4ed8;
+  --color-frost-cyan: #38bdf8;
+  --color-frost-light: #7dd3fc;
+  --color-obsidian-dark: #030a17;
 }
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: #031114;
-  color: #f0fdfa;
+  background-color: #030a17;
+  color: #f0f8ff;
 }
 
 h1, h2, h3, h4, h5, h6, .font-heading {
@@ -22,11 +22,11 @@ h1, h2, h3, h4, h5, h6, .font-heading {
   letter-spacing: -0.01em;
 }
 
-/* Ocean Breeze Glassmorphism */
+/* Sapphire Frost Glassmorphism */
 .glass-panel {
-  background: rgba(6, 29, 34, 0.78);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(64, 224, 208, 0.12);
+  background: rgba(6, 18, 38, 0.82);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(56, 189, 248, 0.16);
 }
 
 .glass-card-hover {
@@ -35,8 +35,8 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 
 .glass-card-hover:hover {
   transform: translateY(-3px);
-  border-color: rgba(64, 224, 208, 0.45);
-  box-shadow: 0 14px 28px -10px rgba(0, 206, 209, 0.25);
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 14px 28px -10px rgba(37, 99, 235, 0.35);
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -44,12 +44,86 @@ h1, h2, h3, h4, h5, h6, .font-heading {
   height: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(6, 29, 34, 0.6);
+  background: rgba(6, 18, 38, 0.6);
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(32, 178, 170, 0.5);
+  background: rgba(37, 99, 235, 0.5);
   border-radius: 9999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(64, 224, 208, 0.8);
+  background: rgba(56, 189, 248, 0.8);
 }
+
+/* ==========================================================================
+   OFFICIAL PRINT STYLES (A4 Versatile Output)
+   ========================================================================== */
+
+@media print {
+  *, *::before, *::after {
+    text-shadow: none !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  html, body {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 8pt;
+    line-height: 1.15;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  aside, header, nav, footer, .print\:hidden {
+    display: none !important;
+  }
+
+  .print\:block {
+    display: block !important;
+  }
+
+  .print\:grid {
+    display: grid !important;
+  }
+
+  .print\:flex {
+    display: flex !important;
+  }
+
+  .print\:space-y-0 > :not([hidden]) ~ :not([hidden]),
+  .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  .glass-panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .page-break-inside-avoid {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .page-break-after-avoid {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+}
+
+

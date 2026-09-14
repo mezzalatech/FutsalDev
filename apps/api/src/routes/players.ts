@@ -3,6 +3,10 @@ import { db, players, teams } from "../db";
 import { eq, desc } from "drizzle-orm";
 
 export function checkAgeEligibility(birthDateStr: string, ageCategory: string, seasonYear = 2026) {
+  if (!birthDateStr) {
+    return { eligible: false, age: 0, maxAge: 0, message: "Tanggal lahir pemain tidak tersedia" };
+  }
+
   const birthDate = new Date(birthDateStr);
   const birthYear = birthDate.getFullYear();
   if (isNaN(birthYear)) {
@@ -10,22 +14,17 @@ export function checkAgeEligibility(birthDateStr: string, ageCategory: string, s
   }
 
   const age = seasonYear - birthYear;
-  const categoryLimits: Record<string, number> = {
-    U10: 10,
-    "U-10": 10,
-    U12: 12,
-    "U-12": 12,
-    U14: 14,
-    "U-14": 14,
-    U16: 16,
-    "U-16": 16,
-    U18: 18,
-    "U-18": 18,
-    SENIOR: 99,
-    OPEN: 99,
-  };
+  let maxAge = 16;
+  const upper = (ageCategory || "").toUpperCase().trim();
+  if (upper === "SENIOR" || upper === "OPEN" || upper === "UMUM" || upper === "VETERAN") {
+    maxAge = 99;
+  } else {
+    const match = upper.match(/\d+/);
+    if (match) {
+      maxAge = parseInt(match[0], 10);
+    }
+  }
 
-  const maxAge = categoryLimits[ageCategory.toUpperCase()] || 16;
   if (age > maxAge) {
     return {
       eligible: false,

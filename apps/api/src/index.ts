@@ -15,6 +15,7 @@ import { ageCategoryRoutes } from "./routes/age-categories";
 import { coachLicenseRoutes } from "./routes/coach-licenses";
 import { officialRoutes } from "./routes/officials";
 import { venueRoutes } from "./routes/venues";
+import { proxyRoutes } from "./routes/proxy";
 
 const app = new Elysia()
   .use(cors())
@@ -64,6 +65,7 @@ const app = new Elysia()
   .use(standingRoutes)
   .use(articleRoutes)
   .use(uploadRoutes)
+  .use(proxyRoutes)
   .use(disciplinaryRoutes)
   .use(officerRoutes)
   .use(ageCategoryRoutes)
