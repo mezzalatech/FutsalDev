@@ -49,10 +49,16 @@
 
     <!-- Right Navigation Links + CTA Button (Desktop) -->
     <div class="hidden lg:flex items-center space-x-6">
-      <div class="flex items-center space-x-6 text-[13px] font-medium font-host-grotesk tracking-wide uppercase">
+      <div class="flex items-center space-x-5 text-[13px] font-medium font-host-grotesk tracking-wide uppercase">
+        <a 
+          href="/klasemen" 
+          class="transition hover:text-black/60 {currentPath === '/klasemen' ? 'text-black font-bold border-b-2 border-black pb-0.5' : 'text-black/80'}"
+        >
+          Klasemen
+        </a>
         <a 
           href="/events" 
-          class="transition hover:text-black/60 {currentPath === '/events' || currentPath === '/' ? 'text-black font-bold' : 'text-black/80'}"
+          class="transition hover:text-black/60 {currentPath === '/events' ? 'text-black font-bold' : 'text-black/80'}"
         >
           Events
         </a>
@@ -123,10 +129,11 @@
   {#if mobileMenuOpen}
     <div class="lg:hidden mt-3 pt-3 border-t border-black/10 flex flex-col space-y-3 font-host-grotesk text-sm font-medium uppercase tracking-wide">
       <a href="/" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Home</a>
+      <a href="/klasemen" on:click={() => mobileMenuOpen = false} class="py-1 text-black font-bold">Klasemen & Top Skor</a>
       <a href="/about" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">About</a>
       <a href="/sports" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Sports</a>
       <a href="/members" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Members</a>
-      <a href="/events" on:click={() => mobileMenuOpen = false} class="py-1 text-black font-bold">Events</a>
+      <a href="/events" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Events</a>
       <a href="/news" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">News</a>
       <a href="/resources" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Resources</a>
       <a href="/contact" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Contact</a>
