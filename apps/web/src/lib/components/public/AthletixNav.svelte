@@ -38,12 +38,23 @@
       </a>
     </div>
 
-    <!-- Center Logo (Athletix Tilt Warp) -->
+    <!-- Center Logo (Paser Futsal Dev Tilt Warp & Crest) -->
     <div class="lg:absolute lg:left-1/2 lg:-translate-x-1/2 flex items-center">
-      <a href="/" class="flex items-center space-x-2 text-black hover:opacity-80 transition group">
-        <span class="font-tilt-warp text-2xl uppercase tracking-tighter text-black">
-          Athletix
-        </span>
+      <a href="/" class="flex items-center space-x-2.5 text-black hover:opacity-90 transition group">
+        <img 
+          src="/pfd.jpeg" 
+          alt="Paser Futsal Development" 
+          class="w-8 h-8 rounded-full object-cover border-2 border-brand-500 shadow-md group-hover:scale-105 transition"
+        />
+        <div class="flex flex-col">
+          <span class="font-tilt-warp text-xl sm:text-2xl uppercase tracking-tight text-navy-950 font-black flex items-center space-x-1">
+            <span>PASER</span>
+            <span class="text-brand-600">FUTSAL</span>
+          </span>
+          <span class="text-[9px] font-host-grotesk font-extrabold uppercase tracking-widest text-teal-600 -mt-1 hidden sm:block">
+            DEVELOPMENT • PASER
+          </span>
+        </div>
       </a>
     </div>
 

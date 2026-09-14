@@ -3,19 +3,28 @@
 @tailwind utilities;
 
 :root {
-  --white: #fafafa;
-  --black: #0d0d0d;
-  --tertiary: #c6a6ff;
-  --primary: #cc1c4b;
-  --secondary: #364dcc;
-  --black-opacity--10: rgba(13, 13, 13, 0.1);
-  --black-opacity--25: rgba(13, 13, 13, 0.25);
-  --black-opacity--40: rgba(13, 13, 13, 0.4);
-  --black-opacity--60: rgba(13, 13, 13, 0.6);
-  --white-opacity--75: rgba(250, 250, 250, 0.75);
-  --white-opacity--50: rgba(250, 250, 250, 0.5);
-  --white-opacity--15: rgba(250, 250, 250, 0.15);
-  --white-opacity--5: rgba(250, 250, 250, 0.05);
+  --white: #ffffff;
+  --black: #030a17;
+  --tertiary: #1d4ed8;
+  --primary: #2563eb;
+  --secondary: #38bdf8;
+  --sapphire-primary: #2563eb;
+  --sapphire-deep: #1d4ed8;
+  --sapphire-dark: #0b224d;
+  --frost-cyan: #38bdf8;
+  --gold-accent: #f59e0b;
+  --emerald-accent: #10b981;
+  --obsidian-bg: #030a17;
+  --obsidian-panel: #071630;
+  
+  --black-opacity--10: rgba(3, 10, 23, 0.1);
+  --black-opacity--25: rgba(3, 10, 23, 0.25);
+  --black-opacity--40: rgba(3, 10, 23, 0.4);
+  --black-opacity--60: rgba(3, 10, 23, 0.6);
+  --white-opacity--75: rgba(255, 255, 255, 0.75);
+  --white-opacity--50: rgba(255, 255, 255, 0.5);
+  --white-opacity--15: rgba(255, 255, 255, 0.15);
+  --white-opacity--5: rgba(255, 255, 255, 0.05);
   
   --font-host-grotesk: "Host Grotesk", sans-serif;
   --font-tilt-warp: "Tilt Warp", sans-serif;
@@ -36,7 +45,7 @@
   font-family: var(--font-host-grotesk);
 }
 
-/* Athletix Buttons with Sliding Arrow Micro-Animations */
+/* Signature Buttons with Sliding Arrow Micro-Animations */
 .athletix-btn {
   display: inline-flex;
   align-items: center;
@@ -45,7 +54,7 @@
   padding: 8px 8px 8px 24px;
   font-family: var(--font-host-grotesk);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.01em;
   text-transform: uppercase;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -56,32 +65,35 @@
 }
 
 .athletix-btn-primary {
-  background-color: var(--black);
-  color: var(--white);
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.5);
 }
 .athletix-btn-primary:hover {
-  background-color: var(--primary);
-  color: var(--white);
+  background: linear-gradient(135deg, #38bdf8, #2563eb);
+  color: #030a17;
+  box-shadow: 0 12px 28px -6px rgba(56, 189, 248, 0.6);
 }
 
 .athletix-btn-secondary {
-  background-color: rgba(255, 255, 255, 0.15);
-  color: var(--white);
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(56, 189, 248, 0.3);
 }
 .athletix-btn-secondary:hover {
-  background-color: var(--white);
-  color: var(--black);
+  background-color: #ffffff;
+  color: #030a17;
+  border-color: #ffffff;
 }
 
 .athletix-btn-light {
-  background-color: var(--white);
-  color: var(--black);
+  background-color: #ffffff;
+  color: #030a17;
 }
 .athletix-btn-light:hover {
-  background-color: var(--primary);
-  color: var(--white);
+  background: linear-gradient(135deg, #2563eb, #38bdf8);
+  color: #ffffff;
 }
 
 .athletix-arrow-circle {
@@ -95,30 +107,34 @@
   position: relative;
   overflow: hidden;
   flex-shrink: 0;
-  transition: background-color 0.3s;
+  transition: background-color 0.3s, color 0.3s;
 }
 
 .athletix-btn-primary .athletix-arrow-circle {
-  background-color: var(--white);
-  color: var(--black);
+  background-color: #ffffff;
+  color: #1d4ed8;
 }
 .athletix-btn-primary:hover .athletix-arrow-circle {
-  background-color: var(--white);
-  color: var(--primary);
+  background-color: #030a17;
+  color: #38bdf8;
 }
 
 .athletix-btn-secondary .athletix-arrow-circle {
-  background-color: var(--white);
-  color: var(--black);
+  background-color: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+}
+.athletix-btn-secondary:hover .athletix-arrow-circle {
+  background-color: #030a17;
+  color: #ffffff;
 }
 
 .athletix-btn-light .athletix-arrow-circle {
-  background-color: var(--black);
-  color: var(--white);
+  background-color: #030a17;
+  color: #ffffff;
 }
 .athletix-btn-light:hover .athletix-arrow-circle {
-  background-color: var(--white);
-  color: var(--primary);
+  background-color: #ffffff;
+  color: #1d4ed8;
 }
 
 /* Double arrow sliding effect */
@@ -139,21 +155,22 @@
   transform: translate3d(0, 0, 0);
 }
 
-/* Athletix Event Card */
+/* Sapphire Event Card */
 .athletix-event-card {
   display: flex;
   flex-direction: column;
-  background-color: var(--white);
-  border-radius: 20px;
+  background-color: #ffffff;
+  border-radius: 24px;
   overflow: hidden;
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease, border-color 0.35s ease;
   text-decoration: none;
-  color: var(--black);
-  border: 1px solid var(--black-opacity--10);
+  color: #030a17;
+  border: 1px solid rgba(37, 99, 235, 0.15);
 }
 .athletix-event-card:hover {
   transform: translateY(-6px);
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.12);
+  border-color: rgba(56, 189, 248, 0.6);
+  box-shadow: 0 20px 40px -15px rgba(37, 99, 235, 0.2);
 }
 .athletix-event-card .card-img {
   transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
@@ -170,11 +187,12 @@
   border-radius: 9999px;
   font-family: var(--font-host-grotesk);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background-color: var(--tertiary);
-  color: var(--black);
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  border: 1px solid rgba(37, 99, 235, 0.25);
 }
 
 /* Navigation Banner Block */
@@ -187,12 +205,14 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 40px;
-  color: var(--white);
+  color: #ffffff;
   text-decoration: none;
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
+  border: 1px solid rgba(56, 189, 248, 0.2);
 }
 .athletix-nav-banner:hover {
   transform: translateY(-4px);
+  box-shadow: 0 24px 48px -12px rgba(37, 99, 235, 0.35);
 }
 .athletix-nav-banner .banner-bg-img {
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);

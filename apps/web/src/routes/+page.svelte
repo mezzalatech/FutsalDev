@@ -54,23 +54,27 @@
 
 <div class="relative w-full overflow-hidden bg-[#fafafa]">
   
-  <!-- Fixed Dynamic Pattern Canvas Background -->
-  <div class="fixed inset-0 z-0 bg-[#c6a6ff] pointer-events-none flex items-center justify-center">
-    <svg class="w-full h-full opacity-10 object-cover" viewBox="0 0 1000 1000" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M0 200 Q 250 100 500 200 T 1000 200" stroke="#0d0d0d" stroke-width="2"/>
-      <path d="M0 400 Q 250 300 500 400 T 1000 400" stroke="#0d0d0d" stroke-width="2"/>
-      <path d="M0 600 Q 250 500 500 600 T 1000 600" stroke="#0d0d0d" stroke-width="2"/>
-      <path d="M0 800 Q 250 700 500 800 T 1000 800" stroke="#0d0d0d" stroke-width="2"/>
+  <!-- Fixed Dynamic Pattern Canvas Background in Sapphire Frost Pride Colors -->
+  <div class="fixed inset-0 z-0 bg-gradient-to-br from-[#0b224d] via-[#071630] to-[#030a17] pointer-events-none flex items-center justify-center">
+    <svg class="w-full h-full opacity-20 object-cover" viewBox="0 0 1000 1000" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M0 200 Q 250 100 500 200 T 1000 200" stroke="#38bdf8" stroke-width="2"/>
+      <path d="M0 400 Q 250 300 500 400 T 1000 400" stroke="#2563eb" stroke-width="2"/>
+      <path d="M0 600 Q 250 500 500 600 T 1000 600" stroke="#38bdf8" stroke-width="2"/>
+      <path d="M0 800 Q 250 700 500 800 T 1000 800" stroke="#2563eb" stroke-width="2"/>
     </svg>
+    <!-- Cyan Glow Orbs -->
+    <div class="absolute top-1/4 left-1/3 w-96 h-96 rounded-full bg-brand-500/15 blur-3xl pointer-events-none"></div>
+    <div class="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none"></div>
   </div>
 
-  <!-- Hero Section (.hero.simple-hero) -->
+  <!-- Hero Section (.hero.simple-hero) in Sapphire Frost Theme -->
   <section class="relative z-10 pt-28 pb-12 md:pt-36 md:pb-16 px-6 max-w-[1440px] mx-auto min-h-[75vh] flex flex-col justify-end">
     <div class="w-full">
-      <div class="bg-[#0d0d0d] text-[#fafafa] rounded-3xl p-8 sm:p-12 lg:p-16 shadow-2xl space-y-8 max-w-5xl">
+      <div class="bg-gradient-to-br from-[#081838] via-[#06142e] to-[#030a17] text-[#fafafa] rounded-3xl p-8 sm:p-12 lg:p-16 shadow-2xl border-2 border-brand-500/30 space-y-8 max-w-5xl backdrop-blur-xl">
         
-        <!-- Tagline Pill -->
-        <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 text-white/90 text-xs font-semibold uppercase tracking-wider font-host-grotesk border border-white/15">
+        <!-- Tagline Pill with Official Crest & Pride Colors -->
+        <div class="inline-flex items-center space-x-2.5 px-4 py-1.5 rounded-full bg-brand-500/20 text-brand-300 text-xs font-bold uppercase tracking-wider font-host-grotesk border border-brand-400/40 shadow-inner">
+          <img src="/pfd.jpeg" alt="Logo" class="w-4 h-4 rounded-full object-cover" />
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span>Paser Futsal Development 2026 • Musim Resmi</span>
         </div>
@@ -80,11 +84,11 @@
           Sports Leagues, Tournaments, and Community Events
         </h1>
 
-        <p class="font-host-grotesk text-white/70 text-base sm:text-xl max-w-2xl font-normal leading-relaxed">
+        <p class="font-host-grotesk text-teal-100/80 text-base sm:text-xl max-w-2xl font-normal leading-relaxed">
           Pusat kompetisi pembinaan futsal usia dini dan remaja di Kabupaten Paser. Menghadirkan sistem liga 10 tim home-away, berita acara digital, dan verifikasi atlet resmi.
         </p>
 
-        <!-- Action Buttons with Sliding Arrows -->
+        <!-- Action Buttons with Sliding Arrows in Sapphire Theme -->
         <div class="flex flex-wrap items-center gap-4 pt-2">
           <!-- Primary CTA Button -->
           <a 
