@@ -3,6 +3,22 @@
 @tailwind utilities;
 
 :root {
+  --white: #fafafa;
+  --black: #0d0d0d;
+  --tertiary: #c6a6ff;
+  --primary: #cc1c4b;
+  --secondary: #364dcc;
+  --black-opacity--10: rgba(13, 13, 13, 0.1);
+  --black-opacity--25: rgba(13, 13, 13, 0.25);
+  --black-opacity--40: rgba(13, 13, 13, 0.4);
+  --black-opacity--60: rgba(13, 13, 13, 0.6);
+  --white-opacity--75: rgba(250, 250, 250, 0.75);
+  --white-opacity--50: rgba(250, 250, 250, 0.5);
+  --white-opacity--15: rgba(250, 250, 250, 0.15);
+  --white-opacity--5: rgba(250, 250, 250, 0.05);
+  
+  --font-host-grotesk: "Host Grotesk", sans-serif;
+  --font-tilt-warp: "Tilt Warp", sans-serif;
   --font-ubuntu: "Ubuntu", sans-serif;
   --color-sapphire-primary: #2563eb;
   --color-sapphire-deep: #1d4ed8;
@@ -11,18 +27,181 @@
   --color-obsidian-dark: #030a17;
 }
 
-body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: #030a17;
-  color: #f0f8ff;
+/* Athletix Typography Utilities */
+.font-tilt-warp {
+  font-family: var(--font-tilt-warp);
 }
 
-h1, h2, h3, h4, h5, h6, .font-heading {
-  font-family: 'Ubuntu', sans-serif;
-  letter-spacing: -0.01em;
+.font-host-grotesk {
+  font-family: var(--font-host-grotesk);
 }
 
-/* Sapphire Frost Glassmorphism */
+/* Athletix Buttons with Sliding Arrow Micro-Animations */
+.athletix-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 9999px;
+  padding: 8px 8px 8px 24px;
+  font-family: var(--font-host-grotesk);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  text-decoration: none;
+}
+
+.athletix-btn-primary {
+  background-color: var(--black);
+  color: var(--white);
+}
+.athletix-btn-primary:hover {
+  background-color: var(--primary);
+  color: var(--white);
+}
+
+.athletix-btn-secondary {
+  background-color: rgba(255, 255, 255, 0.15);
+  color: var(--white);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.athletix-btn-secondary:hover {
+  background-color: var(--white);
+  color: var(--black);
+}
+
+.athletix-btn-light {
+  background-color: var(--white);
+  color: var(--black);
+}
+.athletix-btn-light:hover {
+  background-color: var(--primary);
+  color: var(--white);
+}
+
+.athletix-arrow-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 16px;
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: background-color 0.3s;
+}
+
+.athletix-btn-primary .athletix-arrow-circle {
+  background-color: var(--white);
+  color: var(--black);
+}
+.athletix-btn-primary:hover .athletix-arrow-circle {
+  background-color: var(--white);
+  color: var(--primary);
+}
+
+.athletix-btn-secondary .athletix-arrow-circle {
+  background-color: var(--white);
+  color: var(--black);
+}
+
+.athletix-btn-light .athletix-arrow-circle {
+  background-color: var(--black);
+  color: var(--white);
+}
+.athletix-btn-light:hover .athletix-arrow-circle {
+  background-color: var(--white);
+  color: var(--primary);
+}
+
+/* Double arrow sliding effect */
+.athletix-arrow-icon {
+  position: absolute;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.athletix-arrow-icon.first {
+  transform: translate3d(0, 0, 0);
+}
+.athletix-arrow-icon.second {
+  transform: translate3d(-150%, 150%, 0);
+}
+.athletix-btn:hover .athletix-arrow-icon.first {
+  transform: translate3d(150%, -150%, 0);
+}
+.athletix-btn:hover .athletix-arrow-icon.second {
+  transform: translate3d(0, 0, 0);
+}
+
+/* Athletix Event Card */
+.athletix-event-card {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--white);
+  border-radius: 20px;
+  overflow: hidden;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
+  text-decoration: none;
+  color: var(--black);
+  border: 1px solid var(--black-opacity--10);
+}
+.athletix-event-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.12);
+}
+.athletix-event-card .card-img {
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.athletix-event-card:hover .card-img {
+  transform: scale(1.06);
+}
+
+/* Category Pill */
+.athletix-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-family: var(--font-host-grotesk);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background-color: var(--tertiary);
+  color: var(--black);
+}
+
+/* Navigation Banner Block */
+.athletix-nav-banner {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 40px;
+  color: var(--white);
+  text-decoration: none;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.athletix-nav-banner:hover {
+  transform: translateY(-4px);
+}
+.athletix-nav-banner .banner-bg-img {
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.athletix-nav-banner:hover .banner-bg-img {
+  transform: scale(1.05);
+}
+
+/* Glass & Custom Scrollbar */
 .glass-panel {
   background: rgba(6, 18, 38, 0.82);
   backdrop-filter: blur(16px);

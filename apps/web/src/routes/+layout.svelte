@@ -4,6 +4,8 @@
   import { page } from "$app/stores";
   import AdminSidebar from "$lib/components/admin/AdminSidebar.svelte";
   import AdminHeader from "$lib/components/admin/AdminHeader.svelte";
+  import AthletixNav from "$lib/components/public/AthletixNav.svelte";
+  import AthletixFooter from "$lib/components/public/AthletixFooter.svelte";
   import { 
     fetchAcademies, 
     fetchTeams, 
@@ -121,6 +123,8 @@
   });
 
   $: path = $page.url.pathname;
+  $: isAdminRoute = path.startsWith("/admin") || path.startsWith("/manager") || path.startsWith("/login") || path.startsWith("/register");
+
   $: headerTitle = path.includes("pertandingan") 
     ? "Manajemen Pertandingan & Live Score"
     : path.includes("pemain") 
@@ -174,26 +178,42 @@
     : "Panel Kontrol Operasional Asosiasi Akademi Futsal Indonesia";
 </script>
 
-<div class="min-h-screen bg-navy-950 flex text-slate-100 antialiased font-sans selection:bg-brand-500/30 selection:text-brand-300 print:bg-white print:text-black print:min-h-0 print:block">
-  <!-- Modern Left Sidebar Navigation -->
-  <div class="print:hidden">
-    <AdminSidebar />
-  </div>
+<svelte:head>
+  <title>Athletix – Events & Competitions</title>
+</svelte:head>
 
-  <!-- Main View Area -->
-  <div class="flex-1 flex flex-col min-w-0 print:block">
-    <div class="print:hidden">
-      <AdminHeader 
-        title={headerTitle}
-        subtitle={headerSubtitle}
-      />
-    </div>
-    
-    <main class="flex-1 p-6 sm:p-8 overflow-y-auto print:p-0 print:overflow-visible print:bg-white print:text-black">
+{#if !isAdminRoute}
+  <!-- Public Athletix Modern Webflow Shell -->
+  <div class="min-h-screen flex flex-col bg-[#fafafa] text-[#0d0d0d] font-host-grotesk antialiased selection:bg-[#cc1c4b] selection:text-white">
+    <AthletixNav />
+    <main class="flex-1">
       <slot />
     </main>
+    <AthletixFooter />
   </div>
-</div>
+{:else}
+  <!-- Admin & Management Panel Shell (Sapphire Frost Theme) -->
+  <div class="min-h-screen bg-navy-950 flex text-slate-100 antialiased font-sans selection:bg-brand-500/30 selection:text-brand-300 print:bg-white print:text-black print:min-h-0 print:block">
+    <!-- Modern Left Sidebar Navigation -->
+    <div class="print:hidden">
+      <AdminSidebar />
+    </div>
+
+    <!-- Main View Area -->
+    <div class="flex-1 flex flex-col min-w-0 print:block">
+      <div class="print:hidden">
+        <AdminHeader 
+          title={headerTitle}
+          subtitle={headerSubtitle}
+        />
+      </div>
+      
+      <main class="flex-1 p-6 sm:p-8 overflow-y-auto print:p-0 print:overflow-visible print:bg-white print:text-black">
+        <slot />
+      </main>
+    </div>
+  </div>
+{/if}
 
 <!-- Live Real-Time Toast Notification -->
 {#if liveAlert.show}
