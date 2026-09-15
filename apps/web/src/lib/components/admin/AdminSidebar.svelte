@@ -1,19 +1,13 @@
 <script lang="ts">
   import { page } from "$app/stores";
+  import { goto } from "$app/navigation";
   import { academiesStore, playersStore, matchesStore, officialsStore, venuesStore, competitionsStore } from "$lib/stores/futsal";
-  import { authStore, loginAsRole, roleDescriptions, type UserRole } from "$lib/stores/auth";
+  import { authStore, logoutUser, roleDescriptions, type UserRole } from "$lib/stores/auth";
 
   $: currentPath = $page.url.pathname;
   $: currentUser = $authStore;
   $: activeRole = (currentUser?.role || "SUPERADMIN") as UserRole;
   $: roleConfig = roleDescriptions[activeRole] || roleDescriptions.SUPERADMIN;
-
-  let showRoleDropdown = false;
-
-  function handleSwitchRole(r: UserRole) {
-    loginAsRole(r);
-    showRoleDropdown = false;
-  }
 </script>
 
 <aside class="w-64 bg-navy-950/95 border-r border-brand-500/15 flex flex-col justify-between min-h-screen shrink-0 sticky top-0 h-screen z-30 select-none">
@@ -221,74 +215,32 @@
 
     </nav>
 
-    <!-- User Profile Footer with Quick Role Switcher -->
-    <div class="p-3 border-t border-brand-500/15 bg-navy-900/80 shrink-0 relative">
+    <!-- User Profile Footer with Clean Logout -->
+    <div class="p-3 border-t border-brand-500/15 bg-navy-900/80 shrink-0">
       <div class="flex items-center justify-between">
         <div class="flex items-center space-x-2.5 min-w-0">
           <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-brand-600 to-teal-400 text-navy-950 font-black text-xs flex items-center justify-center shadow-md shrink-0">
             {activeRole.substring(0, 2).toUpperCase()}
           </div>
           <div class="min-w-0 flex-1">
-            <div class="text-xs font-bold text-white truncate">{currentUser?.name || 'Super Admin'}</div>
+            <div class="text-xs font-bold text-white truncate">{currentUser?.name || 'Admin User'}</div>
             <div class="text-[10px] text-teal-300/60 truncate">{roleConfig.label}</div>
           </div>
         </div>
 
-        <!-- Role Switcher Trigger Button -->
+        <!-- Logout Button -->
         <button 
           type="button"
-          on:click={() => showRoleDropdown = !showRoleDropdown}
-          class="p-1.5 rounded-lg bg-navy-950 hover:bg-brand-500/20 text-teal-300 border border-brand-500/20 text-[11px] font-bold transition"
-          title="Ganti Peran Pengguna (Simulasi)"
+          on:click={() => {
+            logoutUser();
+            goto("/login");
+          }}
+          class="p-1.5 rounded-lg bg-navy-950 hover:bg-rose-500/20 text-teal-300 hover:text-rose-300 border border-brand-500/20 hover:border-rose-500/30 text-xs font-bold transition flex items-center space-x-1"
+          title="Keluar dari Akun"
         >
-          🔄
+          <span>🚪</span>
         </button>
       </div>
-
-      <!-- Quick Role Dropdown Popover -->
-      {#if showRoleDropdown}
-        <div class="absolute bottom-full left-2 right-2 mb-2 p-2 bg-navy-950 border border-brand-500/30 rounded-2xl shadow-2xl space-y-1 z-50 animate-in fade-in zoom-in-95 duration-100">
-          <div class="px-2 py-1 text-[9px] font-bold text-teal-400/60 uppercase tracking-wider border-b border-brand-500/15">
-            Ganti Peran Pengguna
-          </div>
-
-          <button 
-            type="button"
-            on:click={() => handleSwitchRole('SUPERADMIN')}
-            class="w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold flex items-center justify-between transition {activeRole === 'SUPERADMIN' ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-300 hover:bg-navy-900'}"
-          >
-            <span>👑 Superadmin AFI</span>
-            {#if activeRole === 'SUPERADMIN'}<span class="text-xs">✓</span>{/if}
-          </button>
-
-          <button 
-            type="button"
-            on:click={() => handleSwitchRole('EO')}
-            class="w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold flex items-center justify-between transition {activeRole === 'EO' ? 'bg-purple-500/20 text-purple-300' : 'text-slate-300 hover:bg-navy-900'}"
-          >
-            <span>🎪 Event Organizer (EO)</span>
-            {#if activeRole === 'EO'}<span class="text-xs">✓</span>{/if}
-          </button>
-
-          <button 
-            type="button"
-            on:click={() => handleSwitchRole('MATCH_COMM')}
-            class="w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold flex items-center justify-between transition {activeRole === 'MATCH_COMM' ? 'bg-blue-500/20 text-blue-300' : 'text-slate-300 hover:bg-navy-900'}"
-          >
-            <span>⚖️ Match Comm & Wasit</span>
-            {#if activeRole === 'MATCH_COMM'}<span class="text-xs">✓</span>{/if}
-          </button>
-
-          <button 
-            type="button"
-            on:click={() => handleSwitchRole('TEAM_MANAGER')}
-            class="w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold flex items-center justify-between transition {activeRole === 'TEAM_MANAGER' ? 'bg-amber-500/20 text-amber-300' : 'text-slate-300 hover:bg-navy-900'}"
-          >
-            <span>🛡️ Manajer Tim / Klub</span>
-            {#if activeRole === 'TEAM_MANAGER'}<span class="text-xs">✓</span>{/if}
-          </button>
-        </div>
-      {/if}
     </div>
   </div>
 </aside>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
   import PlayerIdCardModal from "$lib/components/admin/PlayerIdCardModal.svelte";
   import MatchDspSubmissionModal from "$lib/components/manager/MatchDspSubmissionModal.svelte";
   import LogoSelectorModal from "$lib/components/LogoSelectorModal.svelte";
@@ -19,6 +21,12 @@
 
   export let data: any = undefined;
   export let params: any = undefined;
+
+  onMount(() => {
+    if (!$authStore) {
+      goto("/login");
+    }
+  });
 
   // Active Tab: 'DSP' | 'ROSTER' | 'REGISTER' | 'TRANSFER' | 'PROFILE'
   let activeTab: "DSP" | "ROSTER" | "REGISTER" | "TRANSFER" | "PROFILE" = "DSP";

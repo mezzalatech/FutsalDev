@@ -123,7 +123,7 @@
   });
 
   $: path = $page.url.pathname;
-  $: isAdminRoute = path.startsWith("/admin") || path.startsWith("/manager") || path.startsWith("/login") || path.startsWith("/register");
+  $: isAdminRoute = (path.startsWith("/admin") || path.startsWith("/manager")) && !path.startsWith("/login") && !path.startsWith("/register");
 
   $: headerTitle = path.includes("pertandingan") 
     ? "Manajemen Pertandingan & Live Score"

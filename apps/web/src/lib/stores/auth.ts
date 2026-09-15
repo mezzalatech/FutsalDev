@@ -170,16 +170,20 @@ export const initialManagedUsers: ManagedUser[] = [
   },
 ];
 
-// Initial session: default Superadmin for seamless demo
-const initialSession: UserSession = {
-  id: "usr-sa-1",
-  name: "Super Admin AFI Paser",
-  email: "superadmin@aafi.or.id",
-  role: "SUPERADMIN",
-  token: "demo_jwt_token_superadmin_2026",
-};
+// Helper to read initial session from localStorage on client
+function getSavedSession(): UserSession | null {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem("pfd_auth_session");
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error("Failed to parse saved session:", e);
+    }
+  }
+  return null;
+}
 
-export const authStore = writable<UserSession | null>(initialSession);
+export const authStore = writable<UserSession | null>(getSavedSession());
 export const managedUsersStore = writable<ManagedUser[]>(initialManagedUsers);
 
 export const roleDescriptions: Record<UserRole, { label: string; badgeColor: string; description: string; allowedPaths: string[] }> = {
@@ -362,7 +366,7 @@ export function loginAsRole(role: UserRole) {
 
 export function loginAsDemo(role: UserRole) {
   const account = demoAccounts.find(a => a.role === role) || demoAccounts[0];
-  authStore.set({
+  setSession({
     id: "usr-" + role.toLowerCase(),
     name: account.name,
     email: account.email,
@@ -375,7 +379,7 @@ export function loginAsDemo(role: UserRole) {
 
 export function loginAsClub(clubEmail: string) {
   const club = clubAccounts.find(c => c.email.toLowerCase() === clubEmail.toLowerCase()) || clubAccounts[0];
-  authStore.set({
+  setSession({
     id: `usr-${club.academyId || club.email}`,
     name: club.name,
     email: club.email,
@@ -419,8 +423,19 @@ export function syncAcademyAccounts(academiesList: any[]) {
   });
 }
 
+export function setSession(session: UserSession | null) {
+  authStore.set(session);
+  if (typeof window !== "undefined") {
+    if (session) {
+      localStorage.setItem("pfd_auth_session", JSON.stringify(session));
+    } else {
+      localStorage.removeItem("pfd_auth_session");
+    }
+  }
+}
+
 export function logoutUser() {
-  authStore.set(null);
+  setSession(null);
 }
 
 export function addManagedUser(user: Omit<ManagedUser, "id" | "createdAt">) {

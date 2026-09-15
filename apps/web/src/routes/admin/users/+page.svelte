@@ -425,16 +425,6 @@
               <!-- Action Buttons -->
               <td class="py-3.5 px-4 text-right">
                 <div class="flex items-center justify-end space-x-1.5">
-                  <!-- Simulasi Login Sebagai Role Ini -->
-                  <button 
-                    type="button"
-                    on:click={() => loginAsRole(u.role)}
-                    class="p-1.5 rounded-lg bg-brand-500/15 hover:bg-brand-500/30 text-brand-300 border border-brand-400/30 text-xs font-bold transition"
-                    title="Simulasi Login Sebagai Pengguna Ini"
-                  >
-                    🔑
-                  </button>
-
                   <!-- Edit User -->
                   <button 
                     type="button"
