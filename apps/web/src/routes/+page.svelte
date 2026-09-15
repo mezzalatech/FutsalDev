@@ -67,35 +67,39 @@
     <div class="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none"></div>
   </div>
 
-  <!-- Hero Section (.hero.simple-hero) in Sapphire Frost Theme -->
-  <section class="relative z-10 pt-28 pb-12 md:pt-36 md:pb-16 px-6 max-w-[1440px] mx-auto min-h-[75vh] flex flex-col justify-end">
-    <div class="w-full">
-      <div class="bg-gradient-to-br from-[#081838] via-[#06142e] to-[#030a17] text-[#fafafa] rounded-3xl p-8 sm:p-12 lg:p-16 shadow-2xl border-2 border-brand-500/30 space-y-8 max-w-5xl backdrop-blur-xl">
+  <!-- Hero Section in Sapphire Frost Theme (2-Column Dense Layout) -->
+  <section class="relative z-10 pt-24 pb-8 md:pt-28 md:pb-12 px-6 max-w-[1440px] mx-auto">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+      
+      <!-- Left Hero Main Card (8 cols) -->
+      <div class="lg:col-span-8 bg-gradient-to-br from-[#081838] via-[#06142e] to-[#030a17] text-[#fafafa] rounded-3xl p-8 sm:p-12 shadow-2xl border-2 border-brand-500/30 space-y-6 backdrop-blur-xl flex flex-col justify-between">
         
-        <!-- Tagline Pill with Official Crest & Pride Colors -->
-        <div class="inline-flex items-center space-x-2.5 px-4 py-1.5 rounded-full bg-brand-500/20 text-brand-300 text-xs font-bold uppercase tracking-wider font-host-grotesk border border-brand-400/40 shadow-inner">
-          <img src="/pfd.jpeg" alt="Logo" class="w-4 h-4 rounded-full object-cover" />
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span>Paser Futsal Development 2026 • Musim Resmi</span>
+        <div class="space-y-6">
+          <!-- Tagline Pill with Official Crest & Pride Colors -->
+          <div class="inline-flex items-center space-x-2.5 px-4 py-1.5 rounded-full bg-brand-500/20 text-brand-300 text-xs font-bold uppercase tracking-wider font-host-grotesk border border-brand-400/40 shadow-inner">
+            <img src="/pfd.jpeg" alt="Logo" class="w-4 h-4 rounded-full object-cover" />
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>Paser Futsal Development • Pusat Kompetisi Resmi</span>
+          </div>
+
+          <!-- Main Headline in Tilt Warp -->
+          <h1 class="font-tilt-warp text-4xl sm:text-6xl uppercase tracking-tight leading-[0.95] text-white">
+            Official Futsal Leagues, Tournaments & Club Hub
+          </h1>
+
+          <p class="font-host-grotesk text-teal-100/80 text-base sm:text-lg max-w-2xl font-normal leading-relaxed">
+            Pusat kompetisi pembinaan futsal usia dini dan remaja Kabupaten Paser. Menghadirkan sistem liga 10 tim home-away, klasemen otomatis, berita acara digital wasit, dan direktori akademi terverifikasi.
+          </p>
         </div>
 
-        <!-- Main Headline in Tilt Warp -->
-        <h1 class="font-tilt-warp text-4xl sm:text-6xl lg:text-7xl uppercase tracking-tight leading-[0.95] text-white">
-          Sports Leagues, Tournaments, and Community Events
-        </h1>
-
-        <p class="font-host-grotesk text-teal-100/80 text-base sm:text-xl max-w-2xl font-normal leading-relaxed">
-          Pusat kompetisi pembinaan futsal usia dini dan remaja di Kabupaten Paser. Menghadirkan sistem liga 10 tim home-away, berita acara digital, dan verifikasi atlet resmi.
-        </p>
-
         <!-- Action Buttons with Sliding Arrows in Sapphire Theme -->
-        <div class="flex flex-wrap items-center gap-4 pt-2">
+        <div class="flex flex-wrap items-center gap-4 pt-4 border-t border-brand-500/20">
           <!-- Primary CTA Button -->
           <a 
-            href="/sports" 
+            href="/klasemen" 
             class="athletix-btn athletix-btn-primary group"
           >
-            <span>Buka Match Center & Klasemen</span>
+            <span>Buka Klasemen Semua Kompetisi</span>
             <div class="athletix-arrow-circle">
               <svg class="w-4 h-4 athletix-arrow-icon first" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="7" y1="17" x2="17" y2="7"></line>
@@ -110,10 +114,10 @@
 
           <!-- Secondary Button -->
           <a 
-            href="/members" 
+            href="/sports" 
             class="athletix-btn athletix-btn-secondary group"
           >
-            <span>Direktori 10 Akademi</span>
+            <span>Match Center & Live Score</span>
             <div class="athletix-arrow-circle">
               <svg class="w-4 h-4 athletix-arrow-icon first" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="7" y1="17" x2="17" y2="7"></line>
@@ -128,6 +132,63 @@
         </div>
 
       </div>
+
+      <!-- Right Side Live Highlights Widget (4 cols) -->
+      <div class="lg:col-span-4 bg-gradient-to-br from-[#06142e] to-[#020712] text-white rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-brand-500/20 flex flex-col justify-between space-y-6">
+        
+        <div>
+          <div class="flex items-center justify-between pb-3 border-b border-brand-500/20">
+            <span class="text-xs font-bold font-host-grotesk text-brand-300 uppercase tracking-wider flex items-center space-x-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+              <span>Laga Pekan Ini</span>
+            </span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-brand-500/20 text-teal-300 border border-brand-400/30">
+              18 PEKAN LIGA
+            </span>
+          </div>
+
+          <!-- Featured Match Strip -->
+          <div class="mt-4 space-y-3">
+            {#each $matchesStore.slice(0, 2) as m}
+              <div class="p-3.5 rounded-2xl bg-navy-950/80 border border-brand-500/15 space-y-2 hover:border-brand-400/30 transition">
+                <div class="flex items-center justify-between text-[11px] text-teal-200/70 font-host-grotesk">
+                  <span>{m.phase || m.round || 'Pekan Liga'}</span>
+                  <span class="px-2 py-0.5 rounded-full {m.status === 'LIVE' ? 'bg-rose-500 text-white font-bold animate-pulse' : 'bg-brand-500/20 text-brand-300 font-semibold'}">
+                    {m.status === 'LIVE' ? '● LIVE' : m.status === 'FINISHED' ? 'FT' : `${m.date} ${m.time}`}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between font-host-grotesk">
+                  <div class="font-bold text-sm text-white truncate max-w-[110px]">{m.homeTeam.name}</div>
+                  <div class="font-tilt-warp text-base text-brand-300 bg-black/40 px-2.5 py-0.5 rounded-lg border border-brand-500/30">
+                    {m.status === 'FINISHED' || m.status === 'LIVE' ? `${m.homeScore} - ${m.awayScore}` : 'VS'}
+                  </div>
+                  <div class="font-bold text-sm text-white truncate max-w-[110px] text-right">{m.awayTeam.name}</div>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </div>
+
+        <!-- Quick Leaderboard Snapshot -->
+        <div class="pt-4 border-t border-brand-500/20 space-y-2">
+          <div class="flex justify-between items-center text-xs font-host-grotesk">
+            <span class="text-teal-200/70 font-semibold">Pemuncak Klasemen Liga:</span>
+            <span class="font-bold text-amber-300">TPFA Futsal (15 Pts)</span>
+          </div>
+          <div class="flex justify-between items-center text-xs font-host-grotesk">
+            <span class="text-teal-200/70 font-semibold">Top Skor Sementara:</span>
+            <span class="font-bold text-brand-300">M. Rizky (8 Gol)</span>
+          </div>
+          <a 
+            href="/klasemen" 
+            class="w-full py-2 rounded-xl bg-brand-500/15 hover:bg-brand-500/30 text-brand-300 text-xs font-bold text-center border border-brand-400/30 block transition mt-2"
+          >
+            Lihat Tabel Klasemen Lengkap &rarr;
+          </a>
+        </div>
+
+      </div>
+
     </div>
   </section>
 
