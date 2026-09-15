@@ -26,7 +26,10 @@
     return true;
   });
 
-  // Category pills list matching the 2 official competitions
+  // Limit to top 4 newest competitions for homepage
+  $: displayedCompetitions = filteredCompetitions.slice(0, 4);
+
+  // Category pills list matching official competitions
   const categoryFilters = [
     { id: "ALL", label: "Semua Kompetisi" },
     { id: "U16", label: "Liga U-16 (6 Tim)" },
@@ -316,9 +319,9 @@
         </div>
       </div>
 
-      <!-- Competitions Grid -->
+      <!-- Competitions Grid (Max 4 newest) -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
-        {#each filteredCompetitions as comp}
+        {#each displayedCompetitions as comp}
           <div 
             on:click={() => openCompetitionModal(comp)}
             on:keydown={(e) => e.key === 'Enter' && openCompetitionModal(comp)}
