@@ -420,9 +420,10 @@
                   class="flex items-center space-x-3 text-left hover:text-brand-300 transition group/team"
                 >
                   <img 
-                    src={row.academyLogo} 
+                    src={row.academyLogo || '/pfd.jpeg'} 
                     alt={row.teamName} 
                     class="w-7 h-7 rounded-full object-cover border border-brand-500/30 shadow-sm group-hover/team:scale-105 transition-transform" 
+                    on:error={(e) => { const img = e.currentTarget; if (img instanceof HTMLImageElement) img.src = '/pfd.jpeg'; }}
                   />
                   <div class="truncate max-w-[180px] sm:max-w-[240px]">
                     <span class="font-bold text-sm block group-hover/team:text-brand-300 transition-colors">{row.teamName}</span>
@@ -625,9 +626,10 @@
       <!-- Modal Header -->
       <div class="flex items-center space-x-4 pr-10">
         <img 
-          src={selectedTeamDetail.academyLogo} 
+          src={selectedTeamDetail.academyLogo || '/pfd.jpeg'} 
           alt={selectedTeamDetail.teamName} 
           class="w-14 h-14 rounded-2xl object-cover border-2 border-brand-500/40 shadow-lg"
+          on:error={(e) => { const img = e.currentTarget; if (img instanceof HTMLImageElement) img.src = '/pfd.jpeg'; }}
         />
         <div>
           <div class="flex items-center gap-2">
