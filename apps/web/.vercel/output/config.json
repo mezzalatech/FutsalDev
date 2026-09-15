@@ -1,0 +1,188 @@
+{
+	"version": 3,
+	"routes": [
+		{
+			"src": ".*",
+			"continue": true,
+			"transforms": [
+				{
+					"type": "request.query",
+					"op": "delete",
+					"target": {
+						"key": "__pathname"
+					}
+				}
+			]
+		},
+		{
+			"src": "/_app/immutable/.+",
+			"headers": {
+				"cache-control": "public, immutable, max-age=31536000"
+			}
+		},
+		{
+			"handle": "filesystem"
+		},
+		{
+			"src": "/_app/immutable/.+",
+			"status": 404,
+			"headers": {
+				"cache-control": "no-store"
+			},
+			"continue": false
+		},
+		{
+			"src": "^/?(?:/__data.json)?$",
+			"dest": "/"
+		},
+		{
+			"src": "^/about/?(?:/__data.json)?$",
+			"dest": "/about"
+		},
+		{
+			"src": "^/admin/?(?:/__data.json)?$",
+			"dest": "/admin"
+		},
+		{
+			"src": "^/admin/akademi/?(?:/__data.json)?$",
+			"dest": "/admin/akademi"
+		},
+		{
+			"src": "^/admin/berita/?(?:/__data.json)?$",
+			"dest": "/admin/berita"
+		},
+		{
+			"src": "^/admin/database/?(?:/__data.json)?$",
+			"dest": "/admin/database"
+		},
+		{
+			"src": "^/admin/disiplin/?(?:/__data.json)?$",
+			"dest": "/admin/disiplin"
+		},
+		{
+			"src": "^/admin/jadwal/?(?:/__data.json)?$",
+			"dest": "/admin/jadwal"
+		},
+		{
+			"src": "^/admin/kategori-usia/?(?:/__data.json)?$",
+			"dest": "/admin/kategori-usia"
+		},
+		{
+			"src": "^/admin/kompetisi/?(?:/__data.json)?$",
+			"dest": "/admin/kompetisi"
+		},
+		{
+			"src": "^/admin/lisensi-pelatih/?(?:/__data.json)?$",
+			"dest": "/admin/lisensi-pelatih"
+		},
+		{
+			"src": "^/admin/officers/?(?:/__data.json)?$",
+			"dest": "/admin/officers"
+		},
+		{
+			"src": "^/admin/official/?(?:/__data.json)?$",
+			"dest": "/admin/official"
+		},
+		{
+			"src": "^/admin/pemain/?(?:/__data.json)?$",
+			"dest": "/admin/pemain"
+		},
+		{
+			"src": "^/admin/pertandingan/?(?:/__data.json)?$",
+			"dest": "/admin/pertandingan"
+		},
+		{
+			"src": "^/admin/reports/?(?:/__data.json)?$",
+			"dest": "/admin/reports"
+		},
+		{
+			"src": "^/admin/statistik/?(?:/__data.json)?$",
+			"dest": "/admin/statistik"
+		},
+		{
+			"src": "^/admin/topskor/?(?:/__data.json)?$",
+			"dest": "/admin/topskor"
+		},
+		{
+			"src": "^/admin/users/?(?:/__data.json)?$",
+			"dest": "/admin/users"
+		},
+		{
+			"src": "^/admin/venue/?(?:/__data.json)?$",
+			"dest": "/admin/venue"
+		},
+		{
+			"src": "^/akademi/?(?:/__data.json)?$",
+			"dest": "/akademi"
+		},
+		{
+			"src": "^/berita/?(?:/__data.json)?$",
+			"dest": "/berita"
+		},
+		{
+			"src": "^/contact/?(?:/__data.json)?$",
+			"dest": "/contact"
+		},
+		{
+			"src": "^/events/?(?:/__data.json)?$",
+			"dest": "/events"
+		},
+		{
+			"src": "^/jadwal/?(?:/__data.json)?$",
+			"dest": "/jadwal"
+		},
+		{
+			"src": "^/klasemen/?(?:/__data.json)?$",
+			"dest": "/klasemen"
+		},
+		{
+			"src": "^/login/?(?:/__data.json)?$",
+			"dest": "/login"
+		},
+		{
+			"src": "^/manager/?(?:/__data.json)?$",
+			"dest": "/manager"
+		},
+		{
+			"src": "^/members/?(?:/__data.json)?$",
+			"dest": "/members"
+		},
+		{
+			"src": "^/news/?(?:/__data.json)?$",
+			"dest": "/news"
+		},
+		{
+			"src": "^/pemain/?(?:/__data.json)?$",
+			"dest": "/pemain"
+		},
+		{
+			"src": "^/pendaftaran/?(?:/__data.json)?$",
+			"dest": "/pendaftaran"
+		},
+		{
+			"src": "^/register/?(?:/__data.json)?$",
+			"dest": "/register"
+		},
+		{
+			"src": "^/resources/?(?:/__data.json)?$",
+			"dest": "/resources"
+		},
+		{
+			"src": "^/sports/?(?:/__data.json)?$",
+			"dest": "/sports"
+		},
+		{
+			"src": "^/turnamen/?(?:/__data.json)?$",
+			"dest": "/turnamen"
+		},
+		{
+			"src": "^/video/?(?:/__data.json)?$",
+			"dest": "/video"
+		},
+		{
+			"src": "/.*",
+			"dest": "/![-]/catchall"
+		}
+	],
+	"overrides": {}
+}
