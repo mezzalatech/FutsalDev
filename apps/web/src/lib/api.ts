@@ -1,7 +1,9 @@
 import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, Organizer, CompetitionMember } from "./types";
 import { mockMatches, mockStandings, mockTopScorers, mockArticles, mockAcademies, mockPlayers, mockTeams, mockCompetitions, mockVenues } from "./mock-data";
 
-const API_BASE = "http://localhost:3001/api";
+const API_BASE = (typeof import.meta !== "undefined" && (import.meta as any).env?.PUBLIC_API_URL) 
+  ? (import.meta as any).env.PUBLIC_API_URL 
+  : "http://localhost:3001/api";
 
 function getDeletedMatchIds(): string[] {
   if (typeof localStorage !== "undefined") {
