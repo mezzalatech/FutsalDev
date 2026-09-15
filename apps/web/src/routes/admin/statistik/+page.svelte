@@ -20,7 +20,7 @@
   let activeTab: "KLASEMEN" | "KNOCKOUT" | "TOPSKOR" | "DISIPLIN" = "KLASEMEN";
   let isLoading = false;
 
-  let selectedCompetitionId = "ALL";
+  let selectedCompetitionId = "comp-paser-u16";
   let selectedCategory = "ALL";
   let standingsData: StandingRow[] = [];
   let globalPointRule: PointSystemRule = "AAFI_3_2_1_0";
@@ -42,16 +42,17 @@
 
   // Selected Competition Object & Name
   $: currentCompetition = $competitionsStore.find(c => c.id === selectedCompetitionId);
-  $: activeCompName = currentCompetition ? currentCompetition.title : "Semua Kompetisi";
+  $: activeCompName = currentCompetition ? currentCompetition.title : "Liga AAFI U-16 Regional Paser 2026";
 
   // Filtered Standings
   $: displayedStandings = (() => {
     const source = standingsData.length > 0 ? standingsData : ($standingsStore.length > 0 ? $standingsStore : mockStandings);
-    return source.filter(row => {
-      const matchComp = selectedCompetitionId === "ALL" || row.competitionId === selectedCompetitionId;
-      const matchCat = selectedCategory === "ALL" || (row.ageCategory && row.ageCategory.toUpperCase() === selectedCategory.toUpperCase());
+    const filtered = source.filter(row => {
+      const matchComp = selectedCompetitionId === "ALL" || !row.competitionId || row.competitionId === selectedCompetitionId;
+      const matchCat = selectedCategory === "ALL" || !row.ageCategory || (row.ageCategory && row.ageCategory.toUpperCase() === selectedCategory.toUpperCase());
       return matchComp && matchCat;
     });
+    return filtered.length > 0 ? filtered : mockStandings;
   })();
 
   // Filtered Knockout Matches for Tab 2
