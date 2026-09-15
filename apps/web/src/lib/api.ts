@@ -1,4 +1,4 @@
-import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue } from "./types";
+import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, Organizer, CompetitionMember } from "./types";
 import { mockMatches, mockStandings, mockTopScorers, mockArticles, mockAcademies, mockPlayers, mockTeams, mockCompetitions, mockVenues } from "./mock-data";
 
 const API_BASE = "http://localhost:3001/api";
@@ -853,6 +853,101 @@ export async function createMatchEventApi(matchId: string, event: { teamId: stri
   } catch (err) {
     console.warn("createMatchEventApi failed:", err);
     return null;
+  }
+}
+
+// ORGANIZERS API (Multi-EO)
+export async function fetchOrganizers(): Promise<Organizer[]> {
+  try {
+    const res = await fetch(`${API_BASE}/organizers`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createOrganizerApi(org: Partial<Organizer>): Promise<Organizer | null> {
+  try {
+    const res = await fetch(`${API_BASE}/organizers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(org),
+    });
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("createOrganizerApi failed:", err);
+    return null;
+  }
+}
+
+export async function updateOrganizerApi(id: string, updates: Partial<Organizer>): Promise<Organizer | null> {
+  try {
+    const res = await fetch(`${API_BASE}/organizers/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("updateOrganizerApi failed:", err);
+    return null;
+  }
+}
+
+export async function deleteOrganizerApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/organizers/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("deleteOrganizerApi failed:", err);
+    return false;
+  }
+}
+
+// COMPETITION MEMBERS / DELEGATION API
+export async function fetchCompetitionMembers(competitionId: string): Promise<CompetitionMember[]> {
+  try {
+    const res = await fetch(`${API_BASE}/competition-members/competition/${competitionId}`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function assignCompetitionMemberApi(member: { competitionId: string; userId: string; role?: string; expiresAt?: string }): Promise<CompetitionMember | null> {
+  try {
+    const res = await fetch(`${API_BASE}/competition-members`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(member),
+    });
+    const json = await res.json();
+    return json.data;
+  } catch (err) {
+    console.warn("assignCompetitionMemberApi failed:", err);
+    return null;
+  }
+}
+
+export async function removeCompetitionMemberApi(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/competition-members/${id}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("removeCompetitionMemberApi failed:", err);
+    return false;
   }
 }
 

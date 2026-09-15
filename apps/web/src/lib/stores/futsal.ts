@@ -1,7 +1,7 @@
 import { writable, get, derived } from "svelte/store";
-import type { Match, StandingRow, Player, Academy, Article, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, PlayerTransfer, PointSystemRule } from "../types";
+import type { Match, StandingRow, Player, Academy, Article, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, PlayerTransfer, PointSystemRule, Organizer, CompetitionMember } from "../types";
 import { mockMatches, mockStandings, mockPlayers, mockAcademies, mockArticles, mockTeams, mockCompetitions, mockVenues } from "../mock-data";
-import { updateMatchScoreApi, verifyPlayerApi, createCompetitionApi, updateCompetitionApi, deleteCompetitionApi, createMatchEventApi } from "../api";
+import { updateMatchScoreApi, verifyPlayerApi, createCompetitionApi, updateCompetitionApi, deleteCompetitionApi, createMatchEventApi, fetchOrganizers } from "../api";
 
 export const defaultAgeCategories: MasterAgeCategory[] = [
   { id: 'cat-u8', code: 'U8', name: 'Kategori U-8 (Grassroots)', minAge: 6, maxAge: 8, birthYearMin: 2018, birthYearMax: 2020, description: 'Festival Futsal Usia Dini / Pengenalan Grassroots', isActive: true, sortOrder: 1 },
@@ -72,6 +72,46 @@ export const initialMockTransfers: PlayerTransfer[] = [
 export const matchesStore = writable<Match[]>(mockMatches);
 export const standingsStore = writable<StandingRow[]>(mockStandings);
 export const playersStore = writable<Player[]>(mockPlayers);
+export const defaultOrganizers: Organizer[] = [
+  {
+    id: "org-aafi-paser",
+    name: "Asosiasi Futsal Kabupaten (AFK) Paser",
+    slug: "afk-paser",
+    logoUrl: "/pfd.jpeg",
+    contactPerson: "Reza Fahlefi",
+    phone: "081234567890",
+    email: "afk@paser.dev",
+    address: "Sekretariat GOR Sadurengas Tana Paser",
+    status: "ACTIVE",
+    competitionCount: 2,
+  },
+  {
+    id: "org-bupati-cup",
+    name: "Panitia Pelaksana Piala Bupati Paser Open",
+    slug: "piala-bupati-paser",
+    logoUrl: "/pfd.jpeg",
+    contactPerson: "Herman Wijaya",
+    phone: "081398765432",
+    email: "panitia.bupati@paser.dev",
+    address: "Kompleks Disporapar Kab. Paser",
+    status: "ACTIVE",
+    competitionCount: 0,
+  },
+  {
+    id: "org-youth-sport",
+    name: "Paser Youth Sport & Entertainment EO",
+    slug: "paser-youth-sport",
+    logoUrl: "/pfd.jpeg",
+    contactPerson: "Bambang Kurniawan",
+    phone: "085244556677",
+    email: "contact@paseryouth.id",
+    address: "Tanah Grogot, Paser",
+    status: "ACTIVE",
+    competitionCount: 0,
+  }
+];
+
+export const organizersStore = writable<Organizer[]>(defaultOrganizers);
 export const academiesStore = writable<Academy[]>(mockAcademies);
 export const teamsStore = writable<Team[]>(mockTeams);
 export const articlesStore = writable<Article[]>(mockArticles);
@@ -81,6 +121,31 @@ export const coachLicensesStore = writable<MasterCoachLicense[]>(defaultCoachLic
 export const officialsStore = writable<TeamOfficial[]>([]);
 export const venuesStore = writable<Venue[]>(mockVenues);
 export const transfersStore = writable<PlayerTransfer[]>(initialMockTransfers);
+
+export function createOrganizer(org: Organizer) {
+  organizersStore.update(list => [org, ...list]);
+  fetch("http://localhost:3001/api/organizers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(org),
+  }).catch(err => console.warn("Offline organizer API mode:", err));
+}
+
+export function updateOrganizer(org: Organizer) {
+  organizersStore.update(list => list.map(o => o.id === org.id ? org : o));
+  fetch(`http://localhost:3001/api/organizers/${org.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(org),
+  }).catch(err => console.warn("Offline organizer API mode:", err));
+}
+
+export function deleteOrganizer(orgId: string) {
+  organizersStore.update(list => list.filter(o => o.id !== orgId));
+  fetch(`http://localhost:3001/api/organizers/${orgId}`, {
+    method: "DELETE",
+  }).catch(err => console.warn("Offline organizer API mode:", err));
+}
 
 export function createVenue(venue: Venue) {
   venuesStore.update(list => [venue, ...list]);

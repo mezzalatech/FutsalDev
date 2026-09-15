@@ -16,6 +16,12 @@ const sqlite = new Database("dev.sqlite");
 // Enable foreign keys
 sqlite.run("PRAGMA foreign_keys = OFF;");
 
+// Safe column migrations for existing SQLite tables
+try { sqlite.run("ALTER TABLE users ADD COLUMN organizer_id TEXT;"); } catch {}
+try { sqlite.run("ALTER TABLE competitions ADD COLUMN organizer_id TEXT;"); } catch {}
+try { sqlite.run("ALTER TABLE competitions ADD COLUMN competition_type TEXT DEFAULT 'AAFI_LEAGUE';"); } catch {}
+try { sqlite.run("ALTER TABLE competitions ADD COLUMN is_official_aafi INTEGER DEFAULT 1;"); } catch {}
+
 // Create tables directly if not exist
 sqlite.run(`
   CREATE TABLE IF NOT EXISTS users (
@@ -25,7 +31,30 @@ sqlite.run(`
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'ACADEMY_ADMIN',
     academy_id TEXT,
+    organizer_id TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS organizers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    logo_url TEXT,
+    contact_person TEXT,
+    phone TEXT,
+    email TEXT,
+    address TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS competition_members (
+    id TEXT PRIMARY KEY,
+    competition_id TEXT NOT NULL REFERENCES competitions(id),
+    user_id TEXT NOT NULL REFERENCES users(id),
+    role TEXT NOT NULL DEFAULT 'MATCH_OPERATOR',
+    granted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT
   );
 
   CREATE TABLE IF NOT EXISTS academies (
@@ -185,23 +214,98 @@ async function seed() {
   // 1. Users
   sqlite.run("DELETE FROM users;");
   const insertUser = sqlite.prepare(`
-    INSERT INTO users (id, name, email, password_hash, role, academy_id) 
-    VALUES ($id, $name, $email, $password_hash, $role, $academy_id)
+    INSERT INTO users (id, name, email, password_hash, role, academy_id, organizer_id) 
+    VALUES ($id, $name, $email, $password_hash, $role, $academy_id, $organizer_id)
   `);
   
   [
-    { id: 'usr-1', name: 'Super Admin Paser Futsal Dev', email: 'admin@paserfutsal.dev', password_hash: 'admin123', role: 'SUPERADMIN', academy_id: null },
-    { id: 'usr-2', name: 'Operator GOR Sadurengas', email: 'operator@paserfutsal.dev', password_hash: 'operator123', role: 'OPERATOR', academy_id: null },
-    { id: 'usr-3', name: 'Manager TPFA Academy', email: 'tpfa@paser.dev', password_hash: 'tpfa123', role: 'ACADEMY_ADMIN', academy_id: 'acad-tpfa' },
-    { id: 'usr-4', name: 'Manager Gajah Mada', email: 'gajahmada@paser.dev', password_hash: 'gm123', role: 'ACADEMY_ADMIN', academy_id: 'acad-gm' },
-    { id: 'usr-5', name: 'Manager AMYM', email: 'amym@paser.dev', password_hash: 'amym123', role: 'ACADEMY_ADMIN', academy_id: 'acad-amym' },
+    { id: 'usr-1', name: 'Super Admin Paser Futsal Dev', email: 'admin@paserfutsal.dev', password_hash: 'admin123', role: 'SUPERADMIN', academy_id: null, organizer_id: null },
+    { id: 'usr-2', name: 'Operator GOR Sadurengas', email: 'operator@paserfutsal.dev', password_hash: 'operator123', role: 'OPERATOR', academy_id: null, organizer_id: 'org-aafi-paser' },
+    { id: 'usr-3', name: 'Manager TPFA Academy', email: 'tpfa@paser.dev', password_hash: 'tpfa123', role: 'ACADEMY_ADMIN', academy_id: 'acad-tpfa', organizer_id: null },
+    { id: 'usr-4', name: 'Manager Gajah Mada', email: 'gajahmada@paser.dev', password_hash: 'gm123', role: 'ACADEMY_ADMIN', academy_id: 'acad-gm', organizer_id: null },
+    { id: 'usr-5', name: 'Manager AMYM', email: 'amym@paser.dev', password_hash: 'amym123', role: 'ACADEMY_ADMIN', academy_id: 'acad-amym', organizer_id: null },
+    { id: 'usr-6', name: 'Ketua Panitia Piala Bupati Open', email: 'eo.bupati@paser.dev', password_hash: 'eo123', role: 'ORGANIZER_ADMIN', academy_id: null, organizer_id: 'org-bupati-cup' },
+    { id: 'usr-7', name: 'Operator Lapangan Turnamen Open', email: 'operator.open@paser.dev', password_hash: 'op123', role: 'OPERATOR', academy_id: null, organizer_id: 'org-bupati-cup' },
   ].forEach(u => insertUser.run({
     $id: u.id,
     $name: u.name,
     $email: u.email,
     $password_hash: u.password_hash,
     $role: u.role,
-    $academy_id: u.academy_id
+    $academy_id: u.academy_id,
+    $organizer_id: u.organizer_id
+  }));
+
+  // 1.1 Organizers (Event Organizers / Asosiasi)
+  sqlite.run("DELETE FROM organizers;");
+  const insertOrg = sqlite.prepare(`
+    INSERT INTO organizers (id, name, slug, logo_url, contact_person, phone, email, address, status)
+    VALUES ($id, $name, $slug, $logo_url, $contact_person, $phone, $email, $address, $status)
+  `);
+
+  [
+    {
+      id: "org-aafi-paser",
+      name: "Asosiasi Futsal Kabupaten (AFK) Paser",
+      slug: "afk-paser",
+      logo_url: "/pfd.jpeg",
+      contact_person: "Reza Fahlefi",
+      phone: "081234567890",
+      email: "afk@paser.dev",
+      address: "Sekretariat GOR Sadurengas Tana Paser",
+      status: "ACTIVE"
+    },
+    {
+      id: "org-bupati-cup",
+      name: "Panitia Pelaksana Piala Bupati Paser Open",
+      slug: "piala-bupati-paser",
+      logo_url: "/pfd.jpeg",
+      contact_person: "Herman Wijaya",
+      phone: "081398765432",
+      email: "panitia.bupati@paser.dev",
+      address: "Kompleks Disporapar Kab. Paser",
+      status: "ACTIVE"
+    },
+    {
+      id: "org-youth-sport",
+      name: "Paser Youth Sport & Entertainment EO",
+      slug: "paser-youth-sport",
+      logo_url: "/pfd.jpeg",
+      contact_person: "Bambang Kurniawan",
+      phone: "085244556677",
+      email: "contact@paseryouth.id",
+      address: "Tanah Grogot, Paser",
+      status: "ACTIVE"
+    }
+  ].forEach(org => insertOrg.run({
+    $id: org.id,
+    $name: org.name,
+    $slug: org.slug,
+    $logo_url: org.logo_url,
+    $contact_person: org.contact_person,
+    $phone: org.phone,
+    $email: org.email,
+    $address: org.address,
+    $status: org.status
+  }));
+
+  // 1.2 Competition Members (Delegasi Akses Panitia per Turnamen)
+  sqlite.run("DELETE FROM competition_members;");
+  const insertCompMember = sqlite.prepare(`
+    INSERT INTO competition_members (id, competition_id, user_id, role, granted_at)
+    VALUES ($id, $competition_id, $user_id, $role, CURRENT_TIMESTAMP)
+  `);
+
+  [
+    { id: "cm-1", competition_id: "comp-paser-u16", user_id: "usr-1", role: "ORGANIZER_ADMIN" },
+    { id: "cm-2", competition_id: "comp-paser-u16", user_id: "usr-2", role: "MATCH_OPERATOR" },
+    { id: "cm-3", competition_id: "comp-paser-u13", user_id: "usr-1", role: "ORGANIZER_ADMIN" },
+    { id: "cm-4", competition_id: "comp-paser-u13", user_id: "usr-2", role: "MATCH_OPERATOR" },
+  ].forEach(cm => insertCompMember.run({
+    $id: cm.id,
+    $competition_id: cm.competition_id,
+    $user_id: cm.user_id,
+    $role: cm.role
   }));
 
   // 2. Academies (10 Official Paser Academies)

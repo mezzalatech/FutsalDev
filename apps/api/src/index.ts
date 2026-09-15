@@ -16,6 +16,8 @@ import { coachLicenseRoutes } from "./routes/coach-licenses";
 import { officialRoutes } from "./routes/officials";
 import { venueRoutes } from "./routes/venues";
 import { proxyRoutes } from "./routes/proxy";
+import { organizerRoutes } from "./routes/organizers";
+import { competitionMemberRoutes } from "./routes/competition-members";
 
 const app = new Elysia()
   .use(cors())
@@ -42,6 +44,8 @@ const app = new Elysia()
           { name: "CoachLicenses", description: "Master data dan regulasi lisensi kepelatihan futsal" },
           { name: "Officials", description: "Manajemen official tim (Manajer, Pelatih, Medis, Kitman)" },
           { name: "Venues", description: "Database venue lapangan, koordinat GPS, dan dimensi ukuran" },
+          { name: "Organizers", description: "Manajemen Event Organizer (EO) & Penyelenggara Turnamen" },
+          { name: "CompetitionMembers", description: "Delegasi Hak Akses & Panitia Turnamen" },
         ],
       },
     })
@@ -72,6 +76,8 @@ const app = new Elysia()
   .use(coachLicenseRoutes)
   .use(officialRoutes)
   .use(venueRoutes)
+  .use(organizerRoutes)
+  .use(competitionMemberRoutes)
   .listen(process.env.API_PORT || 3001);
 
 

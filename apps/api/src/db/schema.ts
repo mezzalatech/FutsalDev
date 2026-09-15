@@ -7,8 +7,23 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
-  role: text("role", { enum: ["SUPERADMIN", "OPERATOR", "ACADEMY_ADMIN"] }).default("ACADEMY_ADMIN").notNull(),
+  role: text("role", { enum: ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR", "ACADEMY_ADMIN"] }).default("ACADEMY_ADMIN").notNull(),
   academyId: text("academy_id"),
+  organizerId: text("organizer_id"),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// 1.1 ORGANIZERS / EVENT ORGANIZER (EO)
+export const organizers = sqliteTable("organizers", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(), // e.g. "Asosiasi Futsal Paser", "Bupati Cup Committee", "Paser Youth Event"
+  slug: text("slug").notNull().unique(),
+  logoUrl: text("logo_url"),
+  contactPerson: text("contact_person"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  status: text("status", { enum: ["ACTIVE", "VERIFIED", "INACTIVE"] }).default("ACTIVE").notNull(),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -63,9 +78,12 @@ export const players = sqliteTable("players", {
 // 5. COMPETITIONS / LIGA
 export const competitions = sqliteTable("competitions", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  organizerId: text("organizer_id").references(() => organizers.id), // Kepemilikan Event Organizer
   title: text("title").notNull(), // Contoh: Liga AAFI Regional Jabodetabek 2026
   season: text("season").notNull(), // Contoh: 2026
   ageCategory: text("age_category").notNull(), // U10, U12, U14, U16, U18, SENIOR, OPEN
+  competitionType: text("competition_type", { enum: ["AAFI_LEAGUE", "OPEN_TOURNAMENT", "FESTIVAL", "CUP"] }).default("AAFI_LEAGUE"),
+  isOfficialAafi: integer("is_official_aafi", { mode: "boolean" }).default(true),
   format: text("format").default("LEAGUE_SINGLE_ROUND").notNull(),
   pointSystem: text("point_system").default("AAFI_3_2_1_0").notNull(),
   tieBreakerOrder: text("tie_breaker_order").default('["H2H","GD","GF","FAIRPLAY"]').notNull(),
@@ -82,6 +100,23 @@ export const competitions = sqliteTable("competitions", {
   organizerLogoUrl: text("organizer_logo_url"),
   sponsors: text("sponsors").default("[]"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// 5.1 COMPETITION MEMBERS / PANITIA & DELEGASI TURNAMEN (Scoped Access)
+export const competitionMembers = sqliteTable("competition_members", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  competitionId: text("competition_id").references(() => competitions.id, { onDelete: "cascade" }).notNull(),
+  userId: text("user_id").references(() => users.id).notNull(),
+  role: text("role", { 
+    enum: [
+      "ORGANIZER_ADMIN", // Pemilik/Ketua Panpel: Atur format, peserta, jadwal
+      "MATCH_OPERATOR",   // Operator Lapangan: Input Live Score, DSP, Kartu
+      "REFEREE",          // Wasit: Input / sign berita acara
+      "VIEWER"            // Tim Medis/Media: Hanya lihat data
+    ] 
+  }).default("MATCH_OPERATOR").notNull(),
+  grantedAt: text("granted_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  expiresAt: text("expires_at"), // Tanggal kadaluarsa hak akses turnamen
 });
 
 // 6. MATCHES (Jadwal & Skor Pertandingan)

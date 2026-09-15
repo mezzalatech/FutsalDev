@@ -1,6 +1,35 @@
-export type Role = "SUPERADMIN" | "OPERATOR" | "ACADEMY_ADMIN";
+export type Role = "SUPERADMIN" | "ORGANIZER_ADMIN" | "OPERATOR" | "ACADEMY_ADMIN";
 
 export type AgeCategory = string;
+
+export interface Organizer {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl?: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  status: "ACTIVE" | "VERIFIED" | "INACTIVE";
+  competitionCount?: number;
+  createdAt?: string;
+}
+
+export type CompetitionMemberRole = "ORGANIZER_ADMIN" | "MATCH_OPERATOR" | "REFEREE" | "VIEWER";
+
+export interface CompetitionMember {
+  id: string;
+  competitionId: string;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  globalRole?: string;
+  role: CompetitionMemberRole;
+  grantedAt?: string;
+  expiresAt?: string;
+  competition?: Competition;
+}
 
 export interface MasterAgeCategory {
   id: string;
@@ -215,9 +244,12 @@ export interface SponsorItem {
 
 export interface Competition {
   id: string;
+  organizerId?: string;
   title: string;
   season: string;
   ageCategory: AgeCategory;
+  competitionType?: "AAFI_LEAGUE" | "OPEN_TOURNAMENT" | "FESTIVAL" | "CUP" | string;
+  isOfficialAafi?: boolean;
   format: CompetitionFormat;
   pointSystem: PointSystemRule;
   tieBreakerOrder?: string[];
