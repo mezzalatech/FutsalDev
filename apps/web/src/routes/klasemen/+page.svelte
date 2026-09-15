@@ -43,21 +43,42 @@
     return matchByCompId || matchByTitle || matchByCategory;
   });
 
-  // 3. Dynamically compute stats for this specific competition
-  $: dynamicStandings = computeStandingsFromMatches(
-    activeCompetitionMatches.length > 0 ? activeCompetitionMatches : $matchesStore, 
-    $academiesStore, 
-    [], 
-    activeCompetition?.pointSystem || "AAFI_3_2_1_0"
-  );
-  $: topScorersList = computeTopScorers(activeCompetitionMatches, $playersStore, $academiesStore);
-  $: fairplayList = computeFairplay(activeCompetitionMatches, $academiesStore);
-  $: suspensionsList = computeSuspensions(activeCompetitionMatches, $playersStore);
+  // 3. Standings Data directly from $standingsStore (Single Source of Truth from Admin Panel)
+  $: displayedStandings = (() => {
+    if (!$standingsStore || $standingsStore.length === 0) return [];
+    if (!activeCompetition || selectedCompetitionId === "ALL") return $standingsStore;
+    const filtered = $standingsStore.filter(s => 
+      !s.competitionId || 
+      s.competitionId === activeCompetition.id ||
+      (s.ageCategory && activeCompetition.ageCategory && s.ageCategory.toUpperCase() === activeCompetition.ageCategory.toUpperCase())
+    );
+    return filtered.length > 0 ? filtered : $standingsStore;
+  })();
+
+  // 4. Top Scorers, Fairplay, & Disciplinary Data from Admin Panel
+  $: topScorersList = (() => {
+    const fromPlayers = ($playersStore || [])
+      .filter(p => (Number(p.goals) || 0) > 0)
+      .map(p => ({
+        playerId: p.id,
+        playerName: p.fullName || (p as any).name || "Pemain Paser",
+        teamName: p.teamName || p.academyName || "Akademi Paser",
+        photoUrl: p.photoUrl,
+        jerseyNumber: p.jerseyNumber,
+        goals: Number(p.goals || 0),
+        assists: Number(p.assists || 0)
+      }))
+      .sort((a, b) => b.goals - a.goals || b.assists - a.assists);
+    return fromPlayers.length > 0 ? fromPlayers : computeTopScorers(activeCompetitionMatches, $playersStore, $academiesStore);
+  })();
+
+  $: fairplayList = computeFairplay(activeCompetitionMatches.length > 0 ? activeCompetitionMatches : $matchesStore, $academiesStore);
+  $: suspensionsList = computeSuspensions(activeCompetitionMatches.length > 0 ? activeCompetitionMatches : $matchesStore, $playersStore);
 
   // Dynamic Highlights for active competition
-  $: leader = dynamicStandings[0] || { teamName: "TPFA Futsal", points: 15, won: 5 };
+  $: leader = displayedStandings[0] || { teamName: "Vamos Academy U-16", points: 9, won: 3 };
   $: topScorerLeader = topScorersList[0] || { playerName: "M. Rizky Pratama", teamName: "TPFA", goals: 8, assists: 3 };
-  $: fairplayLeader = fairplayList[0] || { academyName: "TPFA Futsal", yellowCards: 2, redCards: 0 };
+  $: fairplayLeader = fairplayList[0] || { academyName: "TPFA Futsal Academy", yellowCards: 2, redCards: 0 };
 
   // Dynamic H2H Match Score for active competition
   function getH2HResult(homeAcadId: string, awayAcadId: string) {
@@ -72,10 +93,6 @@
     }
     return "vs";
   }
-
-  onMount(async () => {
-    syncStandings();
-  });
 </script>
 
 <svelte:head>
@@ -249,7 +266,7 @@
         </div>
 
         <StandingsTable 
-          standings={dynamicStandings} 
+          standings={displayedStandings} 
           title="Klasemen {activeCompetition?.title || ''}"
           pointRule={activeCompetition?.pointSystem || "AAFI_3_2_1_0"}
           subtitle="Pembaruan otomatis dari log pertandingan resmi {activeCompetition?.season || '2026'}"
