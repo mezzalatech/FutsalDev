@@ -1,5 +1,5 @@
 <script lang="ts">
-  import HomePage from "../+page.svelte";
+  import JadwalPage from "../jadwal/+page.svelte";
 </script>
 
-<HomePage />
+<JadwalPage />

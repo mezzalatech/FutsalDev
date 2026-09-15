@@ -2,68 +2,134 @@
   import TournamentBracket from "$lib/components/TournamentBracket.svelte";
   import StandingsTable from "$lib/components/StandingsTable.svelte";
   import GroupDrawSimulator from "$lib/components/GroupDrawSimulator.svelte";
-  import { standingsStore, matchesStore } from "$lib/stores/futsal";
+  import { standingsStore, matchesStore, competitionsStore, academiesStore, computeStandingsFromMatches } from "$lib/stores/futsal";
 
   export let data: any = undefined;
   export let params: any = undefined;
 
   let selectedFormat: "KNOCKOUT" | "GROUPS" = "KNOCKOUT";
   let showDrawModal = false;
+  let selectedCompId = "";
+
+  $: sortedCompetitions = [...($competitionsStore || [])].sort((a, b) => {
+    const timeA = new Date(a.startDate || `${a.season || '2025'}-01-01`).getTime();
+    const timeB = new Date(b.startDate || `${b.season || '2025'}-01-01`).getTime();
+    return timeB - timeA;
+  });
+
+  $: if (!selectedCompId && sortedCompetitions.length > 0) {
+    selectedCompId = sortedCompetitions[0].id;
+  }
+  $: activeComp = sortedCompetitions.find(c => c.id === selectedCompId) || sortedCompetitions[0];
+
+  $: activeMatches = ($matchesStore || []).filter(m => {
+    if (!activeComp) return true;
+    return m.competitionId === activeComp.id || (m.competitionTitle && m.competitionTitle.toLowerCase().includes(activeComp.title.toLowerCase()));
+  });
+
+  $: activeStandings = computeStandingsFromMatches(
+    activeMatches.length > 0 ? activeMatches : $matchesStore,
+    $academiesStore,
+    [],
+    activeComp?.pointSystem || "AAFI_3_2_1_0"
+  );
 </script>
 
 <svelte:head>
-  <title>Bagan Turnamen & Sistem Gugur | AAFI Superadmin</title>
+  <title>Bagan Babak Gugur & Turnamen | Paser Futsal Dev</title>
+  <meta name="description" content="Skema bagan fase sistem gugur, babak perempat final, semifinal, dan final kompetisi resmi Paser." />
 </svelte:head>
 
-<div class="space-y-6">
-  <!-- Header & Filter -->
-  <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-brand-500/15">
-    <div>
-      <h2 class="text-xl font-bold text-white font-heading">Bagan Babak Gugur & Format Turnamen</h2>
-      <p class="text-xs text-teal-200/60">Bagan sistem gugur (Knockout Stage), babak perempat final s/d Grand Final, dan undian grup</p>
+<div class="min-h-screen bg-[#fafafa] text-[#0d0d0d] pt-24 pb-20 px-6 font-host-grotesk">
+  <div class="max-w-[1440px] mx-auto space-y-8">
+    
+    <!-- Hero Banner -->
+    <div class="bg-gradient-to-br from-[#081838] via-[#06142e] to-[#030a17] text-white rounded-3xl p-8 sm:p-10 shadow-2xl border-2 border-brand-500/20 space-y-4">
+      <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-brand-500/20 text-brand-300 text-xs font-bold uppercase tracking-wider border border-brand-400/30">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>🏆 Skema Fase Gugur & Piala</span>
+      </div>
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h1 class="font-tilt-warp text-3xl sm:text-5xl lg:text-6xl uppercase tracking-tight text-white">
+            Bagan Babak Gugur Turnamen
+          </h1>
+          <p class="text-teal-100/70 text-sm sm:text-base max-w-3xl mt-1">
+            Visualisasi bagan eliminasi, hasil babak knock-out dari perempat final hingga laga Grand Final dan perebutan tempat ketiga.
+          </p>
+        </div>
+        <div class="flex-shrink-0 flex items-center space-x-2">
+          <button 
+            type="button"
+            on:click={() => showDrawModal = true}
+            class="px-5 py-3 rounded-2xl bg-white text-black font-bold text-xs hover:bg-white/90 transition shadow-lg flex items-center space-x-2"
+          >
+            <span>🎲</span>
+            <span>Simulator Undian Grup</span>
+          </button>
+        </div>
+      </div>
     </div>
 
-    <!-- Format & Action Controls -->
-    <div class="flex flex-wrap items-center gap-2">
-      <button 
-        on:click={() => showDrawModal = true}
-        class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-brand-500/20 text-brand-300 font-bold text-xs border border-brand-500/30 transition shadow-md flex items-center space-x-1.5"
-      >
-        <span>🎲 Undian Grup (TM)</span>
-      </button>
-
-      <div class="flex space-x-1 bg-navy-900 p-1.5 rounded-2xl border border-brand-500/20 shadow-lg">
+    <!-- Format Switcher & Competition Pills -->
+    <div class="bg-white rounded-3xl p-5 sm:p-6 border border-black/10 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <!-- Format tabs -->
+      <div class="flex items-center space-x-2">
         <button 
+          type="button"
           on:click={() => selectedFormat = "KNOCKOUT"}
-          class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 {selectedFormat === 'KNOCKOUT' ? 'bg-gradient-to-r from-brand-600 to-brand-400 text-navy-950 font-black shadow-md' : 'text-teal-200 hover:text-white'}"
+          class="px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center space-x-2 {selectedFormat === 'KNOCKOUT' ? 'bg-black text-white shadow-md' : 'bg-black/5 text-black hover:bg-black/10'}"
         >
-          <span>🏆 Bagan Sistem Gugur</span>
+          <span>🏆</span>
+          <span>Bagan Sistem Gugur</span>
         </button>
         <button 
+          type="button"
           on:click={() => selectedFormat = "GROUPS"}
-          class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 {selectedFormat === 'GROUPS' ? 'bg-gradient-to-r from-brand-600 to-brand-400 text-navy-950 font-black shadow-md' : 'text-teal-200 hover:text-white'}"
+          class="px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center space-x-2 {selectedFormat === 'GROUPS' ? 'bg-black text-white shadow-md' : 'bg-black/5 text-black hover:bg-black/10'}"
         >
-          <span>📊 Klasemen Fase Grup</span>
+          <span>📊</span>
+          <span>Klasemen Fase Grup</span>
         </button>
       </div>
-    </div>
-  </div>
 
-  <!-- Main Content -->
-  {#if selectedFormat === "KNOCKOUT"}
-    <div class="space-y-6">
-      <TournamentBracket matches={$matchesStore} title="AAFI Grand Champions Cup 2026 - Babak Eliminasi Nasional" />
-    </div>
-  {:else}
-    <div class="space-y-6">
-      <div class="glass-panel p-6 rounded-3xl border border-brand-500/20 shadow-2xl">
-        <h2 class="text-base font-bold text-white font-heading mb-4">Klasemen Kualifikasi Grup AAFI 2026</h2>
-        <StandingsTable standings={$standingsStore} />
+      <!-- Competition Dropdown / Selection -->
+      <div class="flex items-center space-x-2">
+        <span class="text-xs font-bold text-black/60 uppercase">Kompetisi:</span>
+        <select 
+          bind:value={selectedCompId}
+          class="px-4 py-2 rounded-xl bg-black/5 text-black border border-black/10 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-black"
+        >
+          {#each sortedCompetitions as comp}
+            <option value={comp.id}>{comp.title}</option>
+          {/each}
+        </select>
       </div>
     </div>
-  {/if}
 
-  {#if showDrawModal}
-    <GroupDrawSimulator isOpen={showDrawModal} onClose={() => showDrawModal = false} />
-  {/if}
+    <!-- Main Content Area -->
+    {#if selectedFormat === "KNOCKOUT"}
+      <div class="bg-white rounded-3xl border border-black/10 p-6 sm:p-8 shadow-sm">
+        <TournamentBracket />
+      </div>
+    {:else}
+      <div class="bg-white rounded-3xl border border-black/10 p-6 sm:p-8 shadow-sm space-y-6">
+        <div>
+          <h3 class="font-tilt-warp text-2xl sm:text-3xl text-black">Klasemen Fase Grup: {activeComp?.title || ''}</h3>
+          <p class="text-xs text-black/60 mt-1">Perhitungan poin klasemen dari pertandingan fase penyisihan grup.</p>
+        </div>
+        <StandingsTable 
+          standings={activeStandings} 
+          title="Klasemen {activeComp?.title || 'Fase Grup'}"
+          pointRule={activeComp?.pointSystem || "AAFI_3_2_1_0"}
+          subtitle="Pembaruan otomatis dari log pertandingan resmi"
+        />
+      </div>
+    {/if}
+
+  </div>
 </div>
+
+{#if showDrawModal}
+  <GroupDrawSimulator onClose={() => showDrawModal = false} />
+{/if}
