@@ -50,7 +50,7 @@
       documentDriveUrl: "https://drive.google.com/drive/folders/sample-coach-novi",
     },
     {
-      teamName: $teamsStore[1]?.name || "SINBA U-16",
+      teamName: $teamsStore[1]?.name || "Gajah Mada Academy U-16",
       fullName: "dr. Rizky Ramadhan",
       role: "MEDIS_FISIO",
       nik: "640401199301150003",
@@ -60,7 +60,7 @@
       documentDriveUrl: "https://drive.google.com/drive/folders/sample-medis-rizky",
     },
     {
-      teamName: $teamsStore[1]?.name || "SINBA U-16",
+      teamName: $teamsStore[1]?.name || "Gajah Mada Academy U-16",
       fullName: "Agus Supriyanto",
       role: "KITMAN",
       nik: "640401199511250004",

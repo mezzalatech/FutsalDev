@@ -197,7 +197,7 @@
         "https://drive.google.com/drive/folders/contoh-sk-hendra"
       ],
       [
-        "Seratai Academy U-16",
+        "TPFA Futsal Academy U-16",
         "H. Ahmad Fauzi",
         "MANAJER",
         "640201198005120002",
@@ -207,7 +207,7 @@
         "https://drive.google.com/drive/folders/contoh-sk-fauzi"
       ],
       [
-        "SINBA U-16",
+        "Vamos Academy U-16",
         "dr. Rizky Pratama",
         "MEDIS_FISIO",
         "640201199002140003",

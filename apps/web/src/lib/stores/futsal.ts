@@ -234,14 +234,18 @@ export function computeStandingsFromMatches(
     const homeKey = Object.keys(statsMap).find(k => 
       k === m.homeTeam?.id || 
       k === m.homeTeam?.academyId || 
-      (m.homeTeam?.name && statsMap[k].teamName.toLowerCase().includes(m.homeTeam.name.toLowerCase())) ||
-      (m.homeTeam?.name && m.homeTeam.name.toLowerCase().includes(statsMap[k].teamName.toLowerCase()))
+      (m.homeTeam?.name && statsMap[k].teamName && statsMap[k].teamName.toLowerCase().includes(m.homeTeam.name.toLowerCase())) ||
+      (m.homeTeam?.name && statsMap[k].teamName && m.homeTeam.name.toLowerCase().includes(statsMap[k].teamName.toLowerCase())) ||
+      (m.homeTeam?.academyName && statsMap[k].academyName && statsMap[k].academyName.toLowerCase().includes(m.homeTeam.academyName.toLowerCase())) ||
+      (m.homeTeam?.academyName && statsMap[k].teamName && statsMap[k].teamName.toLowerCase().includes(m.homeTeam.academyName.toLowerCase()))
     );
     const awayKey = Object.keys(statsMap).find(k => 
       k === m.awayTeam?.id || 
       k === m.awayTeam?.academyId || 
-      (m.awayTeam?.name && statsMap[k].teamName.toLowerCase().includes(m.awayTeam.name.toLowerCase())) ||
-      (m.awayTeam?.name && m.awayTeam.name.toLowerCase().includes(statsMap[k].teamName.toLowerCase()))
+      (m.awayTeam?.name && statsMap[k].teamName && statsMap[k].teamName.toLowerCase().includes(m.awayTeam.name.toLowerCase())) ||
+      (m.awayTeam?.name && statsMap[k].teamName && m.awayTeam.name.toLowerCase().includes(statsMap[k].teamName.toLowerCase())) ||
+      (m.awayTeam?.academyName && statsMap[k].academyName && statsMap[k].academyName.toLowerCase().includes(m.awayTeam.academyName.toLowerCase())) ||
+      (m.awayTeam?.academyName && statsMap[k].teamName && statsMap[k].teamName.toLowerCase().includes(m.awayTeam.academyName.toLowerCase()))
     );
 
     // Count card events

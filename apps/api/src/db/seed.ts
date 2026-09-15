@@ -1,11 +1,20 @@
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import * as schema from "./schema";
+import { 
+  mockAcademies, 
+  mockTeams, 
+  mockPlayers, 
+  mockCompetitions, 
+  mockMatches, 
+  mockArticles, 
+  mockVenues 
+} from "../../../web/src/lib/mock-data";
 
 const sqlite = new Database("dev.sqlite");
 
 // Enable foreign keys
-sqlite.run("PRAGMA foreign_keys = ON;");
+sqlite.run("PRAGMA foreign_keys = OFF;");
 
 // Create tables directly if not exist
 sqlite.run(`
@@ -49,11 +58,13 @@ sqlite.run(`
     team_id TEXT NOT NULL REFERENCES teams(id),
     full_name TEXT NOT NULL,
     nickname TEXT,
+    nisn TEXT,
     birth_place TEXT NOT NULL,
     birth_date TEXT NOT NULL,
     jersey_number INTEGER NOT NULL,
     position TEXT NOT NULL,
     photo_url TEXT,
+    document_drive_url TEXT,
     document_akte_url TEXT,
     document_kk_url TEXT,
     document_nisn_url TEXT,
@@ -69,6 +80,7 @@ sqlite.run(`
     age_category TEXT NOT NULL,
     format TEXT NOT NULL DEFAULT 'LEAGUE_SINGLE_ROUND',
     point_system TEXT NOT NULL DEFAULT 'AAFI_3_2_1_0',
+    tie_breaker_order TEXT NOT NULL DEFAULT '["H2H","GD","GF","FAIRPLAY"]',
     max_teams INTEGER NOT NULL DEFAULT 12,
     enrolled_team_ids TEXT NOT NULL DEFAULT '[]',
     status TEXT NOT NULL DEFAULT 'REGISTRATION_OPEN',
@@ -77,6 +89,10 @@ sqlite.run(`
     venue TEXT,
     banner_url TEXT,
     description TEXT,
+    competition_logo_url TEXT,
+    organizer_name TEXT,
+    organizer_logo_url TEXT,
+    sponsors TEXT DEFAULT '[]',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
@@ -93,6 +109,9 @@ sqlite.run(`
     away_score INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'SCHEDULED',
     current_minute INTEGER DEFAULT 0,
+    dsp_team_a TEXT DEFAULT '{}',
+    dsp_team_b TEXT DEFAULT '{}',
+    report_details TEXT DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
@@ -133,110 +152,273 @@ sqlite.run(`
     is_published INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS venues (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    city TEXT NOT NULL,
+    province TEXT NOT NULL,
+    address TEXT NOT NULL,
+    latitude TEXT DEFAULT '0' NOT NULL,
+    longitude TEXT DEFAULT '0' NOT NULL,
+    length INTEGER DEFAULT 40 NOT NULL,
+    width INTEGER DEFAULT 20 NOT NULL,
+    surface_type TEXT DEFAULT 'Interlocking Polypropylene' NOT NULL,
+    number_of_courts INTEGER DEFAULT 1 NOT NULL,
+    pitch_names TEXT DEFAULT '[]' NOT NULL,
+    pitches TEXT DEFAULT '[]',
+    facilities TEXT DEFAULT '[]' NOT NULL,
+    photo_url TEXT,
+    contact_person TEXT,
+    phone TEXT,
+    google_maps_url TEXT,
+    status TEXT DEFAULT 'AKTIF' NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
 `);
 
 console.log("✅ Database tables verified/created successfully.");
 
-const db = drizzle(sqlite, { schema });
-
 async function seed() {
-  console.log("🌱 Seeding initial AAFI futsal dataset...");
+  console.log("🌱 Seeding official Paser Futsal dataset...");
 
   // 1. Users
   sqlite.run("DELETE FROM users;");
-  sqlite.run(`
-    INSERT INTO users (id, name, email, password_hash, role) VALUES 
-    ('usr-1', 'Super Admin AAFI', 'admin@aafinasional.org', 'admin123', 'SUPERADMIN'),
-    ('usr-2', 'Operator Pertandingan Cibubur', 'operator@aafinasional.org', 'operator123', 'OPERATOR'),
-    ('usr-3', 'Manager Vamos Academy', 'vamos@futsal.id', 'vamos123', 'ACADEMY_ADMIN');
+  const insertUser = sqlite.prepare(`
+    INSERT INTO users (id, name, email, password_hash, role, academy_id) 
+    VALUES ($id, $name, $email, $password_hash, $role, $academy_id)
   `);
+  
+  [
+    { id: 'usr-1', name: 'Super Admin Paser Futsal Dev', email: 'admin@paserfutsal.dev', password_hash: 'admin123', role: 'SUPERADMIN', academy_id: null },
+    { id: 'usr-2', name: 'Operator GOR Sadurengas', email: 'operator@paserfutsal.dev', password_hash: 'operator123', role: 'OPERATOR', academy_id: null },
+    { id: 'usr-3', name: 'Manager TPFA Academy', email: 'tpfa@paser.dev', password_hash: 'tpfa123', role: 'ACADEMY_ADMIN', academy_id: 'acad-tpfa' },
+    { id: 'usr-4', name: 'Manager Gajah Mada', email: 'gajahmada@paser.dev', password_hash: 'gm123', role: 'ACADEMY_ADMIN', academy_id: 'acad-gm' },
+    { id: 'usr-5', name: 'Manager AMYM', email: 'amym@paser.dev', password_hash: 'amym123', role: 'ACADEMY_ADMIN', academy_id: 'acad-amym' },
+  ].forEach(u => insertUser.run({
+    $id: u.id,
+    $name: u.name,
+    $email: u.email,
+    $password_hash: u.password_hash,
+    $role: u.role,
+    $academy_id: u.academy_id
+  }));
 
-  // 2. Academies
+  // 2. Academies (10 Official Paser Academies)
   sqlite.run("DELETE FROM academies;");
-  sqlite.run(`
-    INSERT INTO academies (id, name, slug, owner_name, phone, email, address, city, province, logo_url, is_verified) VALUES
-    ('acad-1', 'Vamos Futsal Academy', 'vamos-futsal-academy', 'Coach Aryanto', '081234567890', 'vamos@futsal.id', 'Jl. Pemuda No. 45, Mataram', 'Mataram', 'Nusa Tenggara Barat', 'https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80', 1),
-    ('acad-2', 'Black Steel Young Stars', 'black-steel-young-stars', 'Manager Yohan', '081398765432', 'blacksteel@futsal.id', 'Jl. Mandala No. 12, Manokwari', 'Manokwari', 'Papua Barat', 'https://images.unsplash.com/photo-1579952363873-27f3bade9f55?w=150&auto=format&fit=crop&q=80', 1),
-    ('acad-3', 'Bintang Timur Youth Surabaya', 'bintang-timur-youth', 'Coach Dimas', '081122334455', 'btyouth@futsal.id', 'Jl. Baskara No. 88, Surabaya', 'Surabaya', 'Jawa Timur', 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=150&auto=format&fit=crop&q=80', 1),
-    ('acad-4', 'Cosmo JNE Futsal Juniors', 'cosmo-jne-futsal-juniors', 'Coach Ricky', '081299887766', 'cosmo@futsal.id', 'Jl. TB Simatupang No. 10, Jakarta Selatan', 'Jakarta Selatan', 'DKI Jakarta', 'https://images.unsplash.com/photo-1522778119026-d647f0596c20?w=150&auto=format&fit=crop&q=80', 1),
-    ('acad-5', 'Fafage Banua Futsal Academy', 'fafage-banua-academy', 'Coach Syaifullah', '081566778899', 'fafage@futsal.id', 'Jl. Ahmad Yani Km 5, Banjarmasin', 'Banjarmasin', 'Kalimantan Selatan', 'https://images.unsplash.com/photo-1560272564-c83b66b1ad12?w=150&auto=format&fit=crop&q=80', 1),
-    ('acad-6', 'Kancil WHW Youth Pontianak', 'kancil-whw-youth', 'Coach Herman', '081344556677', 'kancil@futsal.id', 'Jl. Gajah Mada No. 20, Pontianak', 'Pontianak', 'Kalimantan Barat', 'https://images.unsplash.com/photo-1489944440615-453fc2b6a9a9?w=150&auto=format&fit=crop&q=80', 0);
+  const insertAcad = sqlite.prepare(`
+    INSERT INTO academies (id, name, slug, owner_name, phone, email, address, city, province, logo_url, is_verified)
+    VALUES ($id, $name, $slug, $owner_name, $phone, $email, $address, $city, $province, $logo_url, $is_verified)
   `);
 
-  // 3. Teams
+  mockAcademies.forEach(acad => {
+    insertAcad.run({
+      $id: acad.id,
+      $name: acad.name,
+      $slug: acad.slug,
+      $owner_name: acad.ownerName,
+      $phone: acad.phone,
+      $email: acad.email,
+      $address: acad.address,
+      $city: acad.city,
+      $province: acad.province,
+      $logo_url: acad.logoUrl || null,
+      $is_verified: acad.isVerified ? 1 : 0
+    });
+  });
+
+  // 3. Teams (10 Official Paser Teams)
   sqlite.run("DELETE FROM teams;");
-  sqlite.run(`
-    INSERT INTO teams (id, academy_id, name, age_category, head_coach, coach_license) VALUES
-    ('team-1', 'acad-1', 'Vamos Academy U-16', 'U16', 'Coach Aryanto', 'Level 2 AFC'),
-    ('team-2', 'acad-2', 'Black Steel Young U-16', 'U16', 'Coach Yohan', 'Level 2 AFC'),
-    ('team-3', 'acad-3', 'Bintang Timur U-16', 'U16', 'Coach Dimas', 'Level 1 AFC'),
-    ('team-4', 'acad-4', 'Cosmo Junior U-16', 'U16', 'Coach Ricky', 'Level 1 AFC'),
-    ('team-5', 'acad-5', 'Fafage Banua U-16', 'U16', 'Coach Syaifullah', 'Level 1 AFC'),
-    ('team-6', 'acad-6', 'Kancil WHW U-16', 'U16', 'Coach Herman', 'Level 1 AFC');
+  const insertTeam = sqlite.prepare(`
+    INSERT INTO teams (id, academy_id, name, age_category, head_coach, coach_license)
+    VALUES ($id, $academy_id, $name, $age_category, $head_coach, $coach_license)
   `);
 
-  // 4. Players
-  sqlite.run("DELETE FROM players;");
-  sqlite.run(`
-    INSERT INTO players (id, team_id, full_name, nickname, birth_place, birth_date, jersey_number, position, photo_url, verification_status, verification_notes) VALUES
-    ('ply-1', 'team-1', 'Rizky Ramadhan', 'Kiki', 'Mataram', '2010-04-15', 10, 'PIVOT', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80', 'APPROVED', 'Dokumen Akte & NISN valid Kemdikbud'),
-    ('ply-2', 'team-1', 'Bagas Pratama', 'Bagas', 'Lombok Barat', '2010-08-22', 7, 'FLANK', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80', 'APPROVED', 'Dokumen terverifikasi'),
-    ('ply-3', 'team-2', 'M. Farhan Al-Ghifari', 'Farhan', 'Manokwari', '2010-02-10', 9, 'PIVOT', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80', 'APPROVED', 'Dokumen terverifikasi'),
-    ('ply-4', 'team-3', 'Aldi Setiawan', 'Aldi', 'Surabaya', '2010-06-18', 11, 'FLANK', 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=150&auto=format&fit=crop&q=80', 'APPROVED', 'Dokumen terverifikasi'),
-    ('ply-5', 'team-4', 'Kevin Adithya', 'Kevin', 'Jakarta', '2010-12-05', 1, 'GK', 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80', 'PENDING', 'Menunggu surat keterangan NISN resmi'),
-    ('ply-6', 'team-5', 'Fajar Ramadhan', 'Fajar', 'Banjarmasin', '2010-11-14', 8, 'ANCHOR', 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80', 'APPROVED', 'Dokumen terverifikasi');
-  `);
+  mockTeams.forEach(t => {
+    insertTeam.run({
+      $id: t.id,
+      $academy_id: t.academyId,
+      $name: t.name,
+      $age_category: t.ageCategory,
+      $head_coach: t.headCoach,
+      $coach_license: t.coachLicense || "Lisensi Level 1 Nasional"
+    });
+  });
 
-  // 5. Competitions
+  // 4. Competitions (6 Multi-Season Competitions)
   sqlite.run("DELETE FROM competitions;");
-  sqlite.run(`
-    INSERT INTO competitions (id, title, season, age_category, format, point_system, max_teams, enrolled_team_ids, status, start_date, end_date, venue, banner_url, description) VALUES
-    ('comp-1', 'Liga AAFI Nasional Grand Champions 2026', '2026', 'U16', 'GROUP_AND_KNOCKOUT', 'AAFI_3_2_1_0', 12, '["team-1", "team-2", "team-3", "team-4", "team-5", "team-6"]', 'ONGOING', '2026-09-01', '2026-11-30', 'GOR POPKI Cibubur, Jakarta Timur', 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80', 'Putaran puncak juara regional akademi futsal seluruh Indonesia'),
-    ('comp-2', 'Liga AAFI Regional Jabodetabek Musim 2026', '2026', 'U14', 'LEAGUE_SINGLE_ROUND', 'AAFI_3_2_1_0', 16, '["team-1", "team-2", "team-3", "team-4"]', 'ONGOING', '2026-08-15', '2026-12-15', 'GOR Tifosi & Ciracas Sports Arena', 'https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=800&auto=format&fit=crop&q=80', 'Kompetisi reguler zona DKI Jakarta, Banten, dan Jawa Barat');
+  const insertComp = sqlite.prepare(`
+    INSERT INTO competitions (id, title, season, age_category, format, point_system, tie_breaker_order, max_teams, enrolled_team_ids, status, start_date, end_date, venue, banner_url, description, competition_logo_url, organizer_name, organizer_logo_url, sponsors)
+    VALUES ($id, $title, $season, $age_category, $format, $point_system, $tie_breaker_order, $max_teams, $enrolled_team_ids, $status, $start_date, $end_date, $venue, $banner_url, $description, $competition_logo_url, $organizer_name, $organizer_logo_url, $sponsors)
   `);
 
-  // 6. Matches
+  mockCompetitions.forEach(c => {
+    insertComp.run({
+      $id: c.id,
+      $title: c.title,
+      $season: c.season,
+      $age_category: c.ageCategory,
+      $format: c.format,
+      $point_system: c.pointSystem,
+      $tie_breaker_order: JSON.stringify(c.tieBreakerOrder || ["H2H", "GD", "GF", "FAIRPLAY"]),
+      $max_teams: c.maxTeams,
+      $enrolled_team_ids: JSON.stringify(c.enrolledTeamIds),
+      $status: c.status,
+      $start_date: c.startDate || null,
+      $end_date: c.endDate || null,
+      $venue: c.venue || null,
+      $banner_url: c.bannerUrl || null,
+      $description: c.description || null,
+      $competition_logo_url: c.competitionLogoUrl || null,
+      $organizer_name: c.organizerName || null,
+      $organizer_logo_url: c.organizerLogoUrl || null,
+      $sponsors: JSON.stringify(c.sponsors || [])
+    });
+  });
+
+  // 5. Players
+  sqlite.run("DELETE FROM players;");
+  const insertPlayer = sqlite.prepare(`
+    INSERT INTO players (id, team_id, full_name, nickname, nisn, birth_place, birth_date, jersey_number, position, photo_url, document_drive_url, document_akte_url, document_kk_url, document_nisn_url, verification_status, verification_notes)
+    VALUES ($id, $team_id, $full_name, $nickname, $nisn, $birth_place, $birth_date, $jersey_number, $position, $photo_url, $document_drive_url, $document_akte_url, $document_kk_url, $document_nisn_url, $verification_status, $verification_notes)
+  `);
+
+  mockPlayers.forEach(p => {
+    insertPlayer.run({
+      $id: p.id,
+      $team_id: p.teamId,
+      $full_name: p.fullName || (p as any).name || "Pemain",
+      $nickname: p.nickname || null,
+      $nisn: p.nisn || null,
+      $birth_place: p.birthPlace || "Paser",
+      $birth_date: p.birthDate || "2010-01-01",
+      $jersey_number: p.jerseyNumber || 10,
+      $position: p.position || "FLANK",
+      $photo_url: p.photoUrl || null,
+      $document_drive_url: p.documentDriveUrl || null,
+      $document_akte_url: p.documentAkteUrl || null,
+      $document_kk_url: p.documentKkUrl || null,
+      $document_nisn_url: p.documentNisnUrl || null,
+      $verification_status: p.verificationStatus || "APPROVED",
+      $verification_notes: p.verificationNotes || null
+    });
+  });
+
+  // 6. Matches & Events
   sqlite.run("DELETE FROM matches;");
-  sqlite.run(`
-    INSERT INTO matches (id, competition_id, home_team_id, away_team_id, match_date, venue, group_name, match_week, home_score, away_score, status, current_minute) VALUES
-    ('match-1', 'comp-1', 'team-1', 'team-2', '2026-09-06 20:00', 'GOR POPKI Cibubur, Jakarta Timur', 'Grup A', 1, 3, 2, 'LIVE', 34),
-    ('match-2', 'comp-1', 'team-3', 'team-4', '2026-09-07 14:00', 'GOR POPKI Cibubur, Jakarta Timur', 'Grup A', 1, 0, 0, 'SCHEDULED', 0),
-    ('match-3', 'comp-1', 'team-5', 'team-6', '2026-09-07 16:00', 'GOR POPKI Cibubur, Jakarta Timur', 'Grup A', 1, 0, 0, 'SCHEDULED', 0),
-    ('match-4', 'comp-1', 'team-1', 'team-3', '2026-09-05 15:30', 'GOR POPKI Cibubur, Jakarta Timur', 'Grup A', 1, 4, 1, 'FT', 40);
-  `);
-
-  // 7. Match Events
   sqlite.run("DELETE FROM match_events;");
-  sqlite.run(`
-    INSERT INTO match_events (id, match_id, team_id, player_id, event_type, minute) VALUES
-    ('me-1', 'match-1', 'team-1', 'ply-1', 'GOAL', 8),
-    ('me-2', 'match-1', 'team-2', 'ply-3', 'GOAL', 14),
-    ('me-3', 'match-1', 'team-1', 'ply-2', 'GOAL', 22),
-    ('me-4', 'match-1', 'team-1', 'ply-1', 'GOAL', 31);
+
+  const insertMatch = sqlite.prepare(`
+    INSERT INTO matches (id, competition_id, home_team_id, away_team_id, match_date, venue, group_name, match_week, home_score, away_score, status, current_minute, dsp_team_a, dsp_team_b, report_details)
+    VALUES ($id, $competition_id, $home_team_id, $away_team_id, $match_date, $venue, $group_name, $match_week, $home_score, $away_score, $status, $current_minute, $dsp_team_a, $dsp_team_b, $report_details)
   `);
 
-  // 8. Standings
-  sqlite.run("DELETE FROM standings;");
-  sqlite.run(`
-    INSERT INTO standings (id, competition_id, team_id, group_name, played, won, drawn, lost, goals_for, goals_against, goal_difference, points) VALUES
-    ('std-1', 'comp-1', 'team-1', 'Grup A', 7, 6, 1, 0, 28, 9, 19, 19),
-    ('std-2', 'comp-1', 'team-3', 'Grup A', 7, 5, 1, 1, 22, 11, 11, 16),
-    ('std-3', 'comp-1', 'team-2', 'Grup A', 7, 4, 1, 2, 18, 13, 5, 13),
-    ('std-4', 'comp-1', 'team-4', 'Grup A', 7, 3, 0, 4, 15, 17, -2, 9),
-    ('std-5', 'comp-1', 'team-5', 'Grup A', 7, 2, 1, 4, 12, 18, -6, 7),
-    ('std-6', 'comp-1', 'team-6', 'Grup A', 7, 0, 0, 7, 8, 35, -27, 0);
+  const insertEvent = sqlite.prepare(`
+    INSERT INTO match_events (id, match_id, team_id, player_id, event_type, minute)
+    VALUES ($id, $match_id, $team_id, $player_id, $event_type, $minute)
   `);
 
-  // 9. Articles
+  mockMatches.forEach(m => {
+    const homeId = m.homeTeam?.id || "t-tpfa";
+    const awayId = m.awayTeam?.id || "t-gm";
+    const compId = m.competitionId || "comp-paser-u16";
+    const week = parseInt((m.round || m.phase || "1").replace(/\D/g, '')) || 1;
+
+    insertMatch.run({
+      $id: m.id,
+      $competition_id: compId,
+      $home_team_id: homeId,
+      $away_team_id: awayId,
+      $match_date: m.matchDate,
+      $venue: m.venue || "GOR Sadurengas Tana Paser",
+      $group_name: m.groupName || "Liga Utama (10 Tim)",
+      $match_week: week,
+      $home_score: m.homeScore ?? 0,
+      $away_score: m.awayScore ?? 0,
+      $status: m.status === "FT" || m.status === "FINISHED" ? "FT" : m.status === "LIVE" ? "LIVE" : "SCHEDULED",
+      $current_minute: m.currentMinute || 0,
+      $dsp_team_a: JSON.stringify(m.dspTeamA || {}),
+      $dsp_team_b: JSON.stringify(m.dspTeamB || {}),
+      $report_details: JSON.stringify(m.reportDetails || {})
+    });
+
+    if (m.events && Array.isArray(m.events)) {
+      m.events.forEach(ev => {
+        try {
+          insertEvent.run({
+            $id: ev.id || `ev-${m.id}-${Math.random().toString(36).substring(7)}`,
+            $match_id: m.id,
+            $team_id: ev.teamId || homeId,
+            $player_id: ev.playerId || "ply-t-tpfa-1",
+            $event_type: ev.eventType || "GOAL",
+            $minute: ev.minute || 1
+          });
+        } catch (e) {
+          // ignore duplicate
+        }
+      });
+    }
+  });
+
+  // 7. Articles
   sqlite.run("DELETE FROM articles;");
-  sqlite.run(`
-    INSERT INTO articles (id, title, slug, summary, content, cover_image_url, category, author_name) VALUES
-    ('art-1', 'AAFI Nasional Gelar Grand Champions 2026: 32 Akademi Terbaik Berebut Mahkota Juara', 'aafi-nasional-grand-champions-2026', 'Putaran final Liga AAFI Nasional resmi dimulai di GOR POPKI Cibubur mempertemukan para juara regional dari seluruh penjuru Nusantara.', 'Kompetisi pembinaan futsal usia muda terbesar di Indonesia, AAFI Grand Champions 2026, telah resmi dibuka. Lebih dari 500 atlet muda dari kategori U-12, U-14, dan U-16 hadir memperjuangkan prestasi terbaik bagi daerah masing-masing.', 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&auto=format&fit=crop&q=80', 'BERITA', 'Humas AAFI'),
-    ('art-2', 'Ketentuan Verifikasi Dokumen & Keabsahan Usia Pemain Musim 2026', 'ketentuan-verifikasi-dokumen-pemain-2026', 'Panduan lengkap pengunggahan dokumen Akte Kelahiran, Kartu Keluarga, dan NISN untuk menjamin fair play di seluruh kelompok umur.', 'Dewan Disiplin dan Komite Kompetisi AAFI Nasional mengeluarkan protokol verifikasi digital 3-lapis guna mencegah pencurian umur dalam turnamen kelompok usia dini.', 'https://images.unsplash.com/photo-1434648954206-1fd20ddbc523?w=800&auto=format&fit=crop&q=80', 'PENGUMUMAN', 'Komite Disiplin'),
-    ('art-3', 'Workshop Pelatih Lisensi AFC & Kursus Sertifikasi Futsal Grassroots', 'workshop-pelatih-lisensi-afc-grassroots', 'Meningkatkan standar kurikulum kepelatihan akademi futsal Indonesia bekerjasama dengan instruktur bersertifikasi AFC.', 'Peningkatan kualitas pembinaan usia dini berakar dari pemahaman taktik, nutrisi, dan psikologi anak yang dimiliki para pelatih di tingkat akademi.', 'https://images.unsplash.com/photo-1526232761682-d26e03ac148e?w=800&auto=format&fit=crop&q=80', 'EDUKASI', 'Dept. Kepelatihan');
+  const insertArticle = sqlite.prepare(`
+    INSERT INTO articles (id, title, slug, summary, content, cover_image_url, category, author_name, is_published)
+    VALUES ($id, $title, $slug, $summary, $content, $cover_image_url, $category, $author_name, $is_published)
   `);
 
-  console.log("🏆 Seeding completed successfully with rich futsal tournament data!");
+  mockArticles.forEach(a => {
+    insertArticle.run({
+      $id: a.id,
+      $title: a.title,
+      $slug: a.slug,
+      $summary: a.summary,
+      $content: a.content,
+      $cover_image_url: a.coverImageUrl || null,
+      $category: a.category,
+      $author_name: a.authorName || "Humas Paser Futsal Dev",
+      $is_published: a.isPublished ? 1 : 0
+    });
+  });
+
+  // 8. Venues
+  sqlite.run("DELETE FROM venues;");
+  const insertVenue = sqlite.prepare(`
+    INSERT INTO venues (id, name, city, province, address, latitude, longitude, length, width, surface_type, number_of_courts, pitch_names, pitches, facilities, photo_url, contact_person, phone, google_maps_url, status)
+    VALUES ($id, $name, $city, $province, $address, $latitude, $longitude, $length, $width, $surface_type, $number_of_courts, $pitch_names, $pitches, $facilities, $photo_url, $contact_person, $phone, $google_maps_url, $status)
+  `);
+
+  mockVenues.forEach(v => {
+    insertVenue.run({
+      $id: v.id,
+      $name: v.name,
+      $city: v.city,
+      $province: v.province,
+      $address: v.address,
+      $latitude: String(v.latitude || 0),
+      $longitude: String(v.longitude || 0),
+      $length: v.length || 40,
+      $width: v.width || 20,
+      $surface_type: v.surfaceType || "Interlocking Polypropylene",
+      $number_of_courts: v.numberOfCourts || 1,
+      $pitch_names: JSON.stringify(v.pitchNames || []),
+      $pitches: JSON.stringify(v.pitches || []),
+      $facilities: JSON.stringify(v.facilities || []),
+      $photo_url: v.photoUrl || null,
+      $contact_person: v.contactPerson || null,
+      $phone: v.phone || null,
+      $google_maps_url: v.googleMapsUrl || null,
+      $status: v.status || "AKTIF"
+    });
+  });
+
+  sqlite.run("PRAGMA foreign_keys = ON;");
+  console.log(`🏆 Seeding completed successfully!`);
+  console.log(`- Academies: ${mockAcademies.length}`);
+  console.log(`- Teams: ${mockTeams.length}`);
+  console.log(`- Competitions: ${mockCompetitions.length}`);
+  console.log(`- Matches: ${mockMatches.length}`);
+  console.log(`- Players: ${mockPlayers.length}`);
 }
 
 seed().catch(console.error);

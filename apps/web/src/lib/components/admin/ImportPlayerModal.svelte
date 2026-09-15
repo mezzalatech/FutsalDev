@@ -48,7 +48,7 @@
       documentDriveUrl: "" 
     },
     { 
-      teamName: $teamsStore[3]?.name || "SINBA U-16", 
+      teamName: $teamsStore[3]?.name || "Assalam FC Academy U-16", 
       fullName: "Dimas Anggara", 
       nisnNik: "0095566778", 
       birthPlace: "Paser", 

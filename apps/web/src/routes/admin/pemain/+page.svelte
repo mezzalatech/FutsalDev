@@ -129,8 +129,8 @@
   function downloadTemplateExcel() {
     const data = [
       ["NAMA TIM", "NAMA PEMAIN", "NISN/NIK", "TEMPAT LAHIR", "TANGGAL LAHIR", "STATUS MUTASI (HOMEGROWN/TRANSFERRED/LOAN/FREE_AGENT)", "KLUB ASAL (JIKA TRANSFER)", "LINK FOTO (PAS FOTO ATLET)", "LINK GOOGLE DRIVE (BERKAS SCREENING)"],
-      ["Seratai Academy U-16", "Fajar Pratama", "0081234567", "Paser", "2010-05-12", "HOMEGROWN", "", "https://images.unsplash.com/photo-1534528741775-53994a69daeb", "https://drive.google.com/drive/folders/contoh-folder-fajar"],
-      ["SINBA U-16", "Andi Saputra", "0089876543", "Paser", "2010-09-20", "TRANSFERRED", "Akademi Sebelumnya", "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d", "https://drive.google.com/drive/folders/contoh-folder-andi"],
+      ["TPFA Futsal Academy U-16", "Fajar Pratama", "0081234567", "Paser", "2010-05-12", "HOMEGROWN", "", "https://images.unsplash.com/photo-1534528741775-53994a69daeb", "https://drive.google.com/drive/folders/contoh-folder-fajar"],
+      ["Vamos Academy U-16", "Andi Saputra", "0089876543", "Paser", "2010-09-20", "TRANSFERRED", "Akademi Sebelumnya", "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d", "https://drive.google.com/drive/folders/contoh-folder-andi"],
       ["RMA Group U-16", "Rian Hidayat", "0083344556", "Paser", "2010-11-08", "HOMEGROWN", "", "", "https://drive.google.com/drive/folders/contoh-folder-rian"],
     ];
 
