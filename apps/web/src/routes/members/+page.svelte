@@ -168,12 +168,12 @@
                     #{ply.jerseyNumber || '10'}
                   </span>
                   <div>
-                    <div class="font-bold text-black text-sm">{ply.fullName}</div>
+                    <div class="font-bold text-black text-sm">{ply.fullName || ply.name}</div>
                     <div class="text-[11px] text-black/50 font-mono">Posisi: {ply.position || 'FLANK'} • NISN: {ply.nisn || '-'}</div>
                   </div>
                 </div>
                 <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 text-[10px] font-bold">
-                  Terverifikasi
+                  {ply.verificationStatus || 'Terverifikasi'}
                 </span>
               </div>
             {/each}

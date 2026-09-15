@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { matchesStore, standingsStore, competitionsStore, academiesStore } from "$lib/stores/futsal";
+  import { matchesStore, standingsStore, competitionsStore, academiesStore, playersStore, computeStandingsFromMatches, computeTopScorers } from "$lib/stores/futsal";
   import StandingsTable from "$lib/components/StandingsTable.svelte";
   import TopScorers from "$lib/components/TopScorers.svelte";
   import TournamentBracket from "$lib/components/TournamentBracket.svelte";
@@ -7,6 +7,9 @@
 
   let activeTab: "MATCHES" | "STANDINGS" | "TOPSCORER" | "BRACKET" = "MATCHES";
   let selectedRound: string = "ALL";
+
+  $: dynamicStandings = $standingsStore && $standingsStore.length > 0 ? $standingsStore : computeStandingsFromMatches($matchesStore, $academiesStore);
+  $: dynamicTopScorers = computeTopScorers($matchesStore, $playersStore, $academiesStore);
 
   const roundOptions = [
     { id: "ALL", label: "Semua Pekan" },
@@ -179,7 +182,7 @@
           <h3 class="font-tilt-warp text-2xl sm:text-3xl text-black">Klasemen Resmi Liga Paser U-16</h3>
           <p class="text-xs text-black/60 font-host-grotesk mt-1">Perhitungan otomatis poin, head-to-head, selisih gol, dan fairplay kartu.</p>
         </div>
-        <StandingsTable />
+        <StandingsTable standings={dynamicStandings} />
       </div>
 
     <!-- 3. TOP SCORER TAB -->
@@ -189,7 +192,7 @@
           <h3 class="font-tilt-warp text-2xl sm:text-3xl text-black">Daftar Pencetak Gol Terbanyak (Top Skor)</h3>
           <p class="text-xs text-black/60 font-host-grotesk mt-1">Akumulasi gol dan assist pemain resmi seluruh kompetisi.</p>
         </div>
-        <TopScorers />
+        <TopScorers scorers={dynamicTopScorers} />
       </div>
 
     <!-- 4. BRACKET TAB -->

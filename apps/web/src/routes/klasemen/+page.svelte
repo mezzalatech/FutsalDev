@@ -3,7 +3,7 @@
   import StandingsTable from "$lib/components/StandingsTable.svelte";
   import TopScorers from "$lib/components/TopScorers.svelte";
   import TournamentBracket from "$lib/components/TournamentBracket.svelte";
-  import { standingsStore, matchesStore, academiesStore, playersStore } from "$lib/stores/futsal";
+  import { standingsStore, matchesStore, academiesStore, playersStore, computeStandingsFromMatches, computeTopScorers, computeFairplay, computeSuspensions, syncStandings } from "$lib/stores/futsal";
   import { fetchFullStandings } from "$lib/api";
   import type { PointSystemRule, StandingRow, Competition } from "$lib/types";
 
@@ -14,34 +14,40 @@
   let selectedCategory = "U16";
   let isLoading = false;
 
-  // Mock Fairplay records
-  const fairplayData = [
-    { academyName: "TPFA Futsal Academy", yellowCards: 2, redCards: 0, penaltyPoints: 2, status: "EXCELLENT", rank: 1 },
-    { academyName: "Gajah Mada Academy", yellowCards: 3, redCards: 0, penaltyPoints: 3, status: "EXCELLENT", rank: 2 },
-    { academyName: "Assalam FC Academy", yellowCards: 3, redCards: 0, penaltyPoints: 3, status: "EXCELLENT", rank: 3 },
-    { academyName: "Vamos Futsal Academy", yellowCards: 4, redCards: 0, penaltyPoints: 4, status: "GOOD", rank: 4 },
-    { academyName: "AMYM Futsal Academy", yellowCards: 4, redCards: 0, penaltyPoints: 4, status: "GOOD", rank: 5 },
-    { academyName: "RMA Group Futsal", yellowCards: 5, redCards: 0, penaltyPoints: 5, status: "GOOD", rank: 6 },
-    { academyName: "Cosmo JNE Juniors", yellowCards: 5, redCards: 0, penaltyPoints: 5, status: "GOOD", rank: 7 },
-    { academyName: "Bintang Timur Youth", yellowCards: 6, redCards: 0, penaltyPoints: 6, status: "WARNING", rank: 8 },
-    { academyName: "Black Steel Young", yellowCards: 4, redCards: 1, penaltyPoints: 7, status: "WARNING", rank: 9 },
-    { academyName: "Persetapas Young", yellowCards: 6, redCards: 1, penaltyPoints: 9, status: "DANGER", rank: 10 },
-  ];
+  // Dynamically computed stats
+  $: dynamicStandings = $standingsStore && $standingsStore.length > 0 ? $standingsStore : computeStandingsFromMatches($matchesStore, $academiesStore);
+  $: topScorersList = computeTopScorers($matchesStore, $playersStore, $academiesStore);
+  $: fairplayList = computeFairplay($matchesStore, $academiesStore);
+  $: suspensionsList = computeSuspensions($matchesStore, $playersStore);
 
-  // Suspended players this week
-  const suspensions = [
-    { playerName: "Dodi Hermansyah", teamName: "Persetapas Young", reason: "Kartu Merah Langsung (Pekan 3)", banMatch: "Pekan 4 vs TPFA", icon: "🟥" },
-    { playerName: "Rizky Fauzan", teamName: "Black Steel Young", reason: "Akumulasi 3 Kartu Kuning", banMatch: "Pekan 4 vs Vamos", icon: "🟨" },
-  ];
+  // Dynamic Highlights
+  $: leader = dynamicStandings[0] || { teamName: "TPFA Futsal", points: 15, won: 5 };
+  $: topScorerLeader = topScorersList[0] || { playerName: "M. Rizky Pratama", teamName: "TPFA", goals: 8, assists: 3 };
+  $: fairplayLeader = fairplayList[0] || { academyName: "TPFA Futsal", yellowCards: 2, redCards: 0 };
+
+  // Dynamic H2H Match Score
+  function getH2HResult(homeAcadId: string, awayAcadId: string) {
+    if (homeAcadId === awayAcadId) return "—";
+    const m = $matchesStore.find(match => 
+      (match.homeTeam?.id === homeAcadId || match.homeTeam?.academyId === homeAcadId || (match.homeTeam?.name && match.homeTeam.name.includes(homeAcadId))) &&
+      (match.awayTeam?.id === awayAcadId || match.awayTeam?.academyId === awayAcadId || (match.awayTeam?.name && match.awayTeam.name.includes(awayAcadId))) &&
+      match.status === "FINISHED"
+    );
+    if (m) {
+      return `${m.homeScore} - ${m.awayScore}`;
+    }
+    return "vs";
+  }
 
   onMount(async () => {
+    syncStandings();
     try {
       const res = await fetchFullStandings({});
       if (res?.standings && res.standings.length > 0) {
         standingsStore.set(res.standings);
       }
     } catch {
-      // fallback to mock
+      // fallback to store
     }
   });
 </script>
@@ -72,26 +78,26 @@
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
       <div class="bg-white p-5 rounded-2xl border border-black/10 shadow-sm space-y-1">
         <span class="text-[11px] font-bold text-black/50 uppercase font-host-grotesk">Pemuncak Klasemen</span>
-        <div class="font-tilt-warp text-2xl text-black">TPFA Futsal</div>
-        <span class="text-xs text-emerald-600 font-bold font-host-grotesk">15 Poin • 5 Menang</span>
+        <div class="font-tilt-warp text-xl sm:text-2xl text-black truncate">{leader.teamName}</div>
+        <span class="text-xs text-emerald-600 font-bold font-host-grotesk">{leader.points || 0} Poin • {leader.won || 0} Menang</span>
       </div>
 
       <div class="bg-white p-5 rounded-2xl border border-black/10 shadow-sm space-y-1">
         <span class="text-[11px] font-bold text-black/50 uppercase font-host-grotesk">Top Skor Sementara</span>
-        <div class="font-tilt-warp text-2xl text-black">M. Rizky (TPFA)</div>
-        <span class="text-xs text-rose-600 font-bold font-host-grotesk">8 Gol • 3 Assist</span>
+        <div class="font-tilt-warp text-xl sm:text-2xl text-black truncate">{topScorerLeader.playerName}</div>
+        <span class="text-xs text-rose-600 font-bold font-host-grotesk">{topScorerLeader.goals} Gol • {topScorerLeader.assists || 0} Assist</span>
       </div>
 
       <div class="bg-white p-5 rounded-2xl border border-black/10 shadow-sm space-y-1">
         <span class="text-[11px] font-bold text-black/50 uppercase font-host-grotesk">Tim Ter-Fairplay</span>
-        <div class="font-tilt-warp text-2xl text-black">TPFA & GM Academy</div>
-        <span class="text-xs text-blue-600 font-bold font-host-grotesk">2 Kartu Kuning • 0 Merah</span>
+        <div class="font-tilt-warp text-xl sm:text-2xl text-black truncate">{fairplayLeader.academyName}</div>
+        <span class="text-xs text-blue-600 font-bold font-host-grotesk">{fairplayLeader.yellowCards} Kuning • {fairplayLeader.redCards} Merah</span>
       </div>
 
       <div class="bg-white p-5 rounded-2xl border border-black/10 shadow-sm space-y-1">
         <span class="text-[11px] font-bold text-black/50 uppercase font-host-grotesk">Format Kompetisi</span>
-        <div class="font-tilt-warp text-2xl text-black">18 Pekan Home-Away</div>
-        <span class="text-xs text-purple-600 font-bold font-host-grotesk">Putaran 1 & Putaran 2</span>
+        <div class="font-tilt-warp text-xl sm:text-2xl text-black">18 Pekan Home-Away</div>
+        <span class="text-xs text-purple-600 font-bold font-host-grotesk">10 Akademi Paser</span>
       </div>
     </div>
 
@@ -166,7 +172,7 @@
           </div>
         </div>
 
-        <StandingsTable />
+        <StandingsTable standings={dynamicStandings} />
 
         <!-- Tie Breaker Order Legend -->
         <div class="p-4 rounded-2xl bg-[#fafafa] border border-black/5 text-xs font-host-grotesk space-y-1.5">
@@ -187,7 +193,7 @@
           <h3 class="font-tilt-warp text-2xl sm:text-3xl text-black">Daftar Pencetak Gol Terbanyak (Top Skor)</h3>
           <p class="text-xs text-black/60 font-host-grotesk mt-1">Akumulasi seluruh gol dan assist resmi pertandingan Liga Paser U-16 & Turnamen AAFI.</p>
         </div>
-        <TopScorers />
+        <TopScorers scorers={topScorersList} />
       </div>
 
     <!-- TAB 3: FAIRPLAY & DISIPLIN -->
@@ -202,7 +208,7 @@
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {#each suspensions as susp}
+            {#each suspensionsList as susp}
               <div class="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/20 flex items-center justify-between text-xs font-host-grotesk">
                 <div class="flex items-center space-x-3">
                   <span class="text-2xl">{susp.icon}</span>
@@ -241,7 +247,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-black/10">
-                {#each fairplayData as fp}
+                {#each fairplayList as fp}
                   <tr class="hover:bg-black/5 transition">
                     <td class="py-3 px-4 text-center font-bold font-tilt-warp">#{fp.rank}</td>
                     <td class="py-3 px-4 font-bold text-black text-sm">{fp.academyName}</td>
@@ -275,26 +281,18 @@
             <thead>
               <tr class="bg-black text-white font-bold text-[11px]">
                 <th class="py-2.5 px-3 text-left">Tim (Home / Away)</th>
-                {#each $academiesStore.slice(0, 8) as acad}
-                  <th class="py-2.5 px-2 truncate max-w-[80px]">{acad.name.substring(0, 6)}</th>
+                {#each $academiesStore as acad}
+                  <th class="py-2.5 px-2 truncate max-w-[80px]" title={acad.name}>{acad.name.substring(0, 6)}</th>
                 {/each}
               </tr>
             </thead>
             <tbody class="divide-y divide-black/10">
-              {#each $academiesStore.slice(0, 8) as rowAcad, rowIdx}
+              {#each $academiesStore as rowAcad, rowIdx}
                 <tr class="hover:bg-black/5 transition">
-                  <td class="py-2.5 px-3 font-bold text-black text-left truncate max-w-[120px]">{rowAcad.name}</td>
-                  {#each $academiesStore.slice(0, 8) as colAcad, colIdx}
+                  <td class="py-2.5 px-3 font-bold text-black text-left truncate max-w-[140px]">{rowAcad.name}</td>
+                  {#each $academiesStore as colAcad, colIdx}
                     <td class="py-2 px-2 font-mono text-[11px] {rowIdx === colIdx ? 'bg-black/10 text-black/30' : 'text-black'}">
-                      {#if rowIdx === colIdx}
-                        —
-                      {:else if (rowIdx + colIdx) % 3 === 0}
-                        3 - 1
-                      {:else if (rowIdx + colIdx) % 3 === 1}
-                        2 - 2
-                      {:else}
-                        0 - 1
-                      {/if}
+                      {getH2HResult(rowAcad.id, colAcad.id)}
                     </td>
                   {/each}
                 </tr>

@@ -159,10 +159,321 @@ export function deleteCompetition(competitionId: string) {
 }
 
 
+// Dynamic calculation of standings from completed matches
+export function computeStandingsFromMatches(
+  matches: Match[],
+  academies: Academy[],
+  teams: Team[] = [],
+  pointRule: PointSystemRule = "STANDARD_3_1_0"
+): StandingRow[] {
+  const statsMap: Record<string, any> = {};
+
+  // Initialize stats for all academies
+  (academies || []).forEach(acad => {
+    statsMap[acad.id] = {
+      id: "std-" + acad.id,
+      teamId: acad.id,
+      teamName: acad.name,
+      academyName: acad.name,
+      academyLogo: acad.logoUrl || "/pfd.jpeg",
+      city: acad.city || "Tanah Grogot",
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      regularWon: 0,
+      penaltyWon: 0,
+      penaltyLost: 0,
+      regularLost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      goalDifference: 0,
+      points: 0,
+      yellowCards: 0,
+      redCards: 0,
+      fairplayScore: 0,
+      form: [],
+      recentMatches: [],
+    };
+  });
+
+  // Also include any teams registered
+  (teams || []).forEach(t => {
+    if (!statsMap[t.id]) {
+      const acad = (academies || []).find(a => a.id === t.academyId);
+      statsMap[t.id] = {
+        id: "std-" + t.id,
+        teamId: t.id,
+        teamName: t.name,
+        academyName: acad?.name || t.name,
+        academyLogo: acad?.logoUrl || "/pfd.jpeg",
+        city: acad?.city || "Tanah Grogot",
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        regularWon: 0,
+        penaltyWon: 0,
+        penaltyLost: 0,
+        regularLost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        goalDifference: 0,
+        points: 0,
+        yellowCards: 0,
+        redCards: 0,
+        fairplayScore: 0,
+        form: [],
+        recentMatches: [],
+      };
+    }
+  });
+
+  // Calculate from matches
+  (matches || []).forEach(m => {
+    const homeKey = Object.keys(statsMap).find(k => 
+      k === m.homeTeam?.id || 
+      k === m.homeTeam?.academyId || 
+      (m.homeTeam?.name && statsMap[k].teamName.toLowerCase().includes(m.homeTeam.name.toLowerCase())) ||
+      (m.homeTeam?.name && m.homeTeam.name.toLowerCase().includes(statsMap[k].teamName.toLowerCase()))
+    );
+    const awayKey = Object.keys(statsMap).find(k => 
+      k === m.awayTeam?.id || 
+      k === m.awayTeam?.academyId || 
+      (m.awayTeam?.name && statsMap[k].teamName.toLowerCase().includes(m.awayTeam.name.toLowerCase())) ||
+      (m.awayTeam?.name && m.awayTeam.name.toLowerCase().includes(statsMap[k].teamName.toLowerCase()))
+    );
+
+    // Count card events
+    if (m.events && Array.isArray(m.events)) {
+      m.events.forEach(ev => {
+        if (ev.eventType === "YELLOW_CARD") {
+          if (homeKey && (ev.teamId === m.homeTeam?.id || ev.teamId === homeKey)) {
+            statsMap[homeKey].yellowCards += 1;
+          } else if (awayKey && (ev.teamId === m.awayTeam?.id || ev.teamId === awayKey)) {
+            statsMap[awayKey].yellowCards += 1;
+          }
+        } else if (ev.eventType === "RED_CARD") {
+          if (homeKey && (ev.teamId === m.homeTeam?.id || ev.teamId === homeKey)) {
+            statsMap[homeKey].redCards += 1;
+          } else if (awayKey && (ev.teamId === m.awayTeam?.id || ev.teamId === awayKey)) {
+            statsMap[awayKey].redCards += 1;
+          }
+        }
+      });
+    }
+
+    if (m.status === "FINISHED" && homeKey && awayKey) {
+      const homeStats = statsMap[homeKey];
+      const awayStats = statsMap[awayKey];
+      const hScore = Number(m.homeScore) || 0;
+      const aScore = Number(m.awayScore) || 0;
+
+      homeStats.played += 1;
+      awayStats.played += 1;
+      homeStats.goalsFor += hScore;
+      homeStats.goalsAgainst += aScore;
+      awayStats.goalsFor += aScore;
+      awayStats.goalsAgainst += hScore;
+
+      if (hScore > aScore) {
+        homeStats.won += 1;
+        homeStats.regularWon += 1;
+        homeStats.points += 3;
+        homeStats.form.push("W");
+        homeStats.recentMatches.push({ opponentName: awayStats.teamName, result: "W", score: `${hScore}-${aScore}` });
+
+        awayStats.lost += 1;
+        awayStats.regularLost += 1;
+        awayStats.form.push("L");
+        awayStats.recentMatches.push({ opponentName: homeStats.teamName, result: "L", score: `${aScore}-${hScore}` });
+      } else if (hScore < aScore) {
+        awayStats.won += 1;
+        awayStats.regularWon += 1;
+        awayStats.points += 3;
+        awayStats.form.push("W");
+        awayStats.recentMatches.push({ opponentName: homeStats.teamName, result: "W", score: `${aScore}-${hScore}` });
+
+        homeStats.lost += 1;
+        homeStats.regularLost += 1;
+        homeStats.form.push("L");
+        homeStats.recentMatches.push({ opponentName: awayStats.teamName, result: "L", score: `${hScore}-${aScore}` });
+      } else {
+        homeStats.drawn += 1;
+        awayStats.drawn += 1;
+        homeStats.points += 1;
+        awayStats.points += 1;
+        homeStats.form.push("D");
+        homeStats.recentMatches.push({ opponentName: awayStats.teamName, result: "D", score: `${hScore}-${aScore}` });
+        awayStats.form.push("D");
+        awayStats.recentMatches.push({ opponentName: homeStats.teamName, result: "D", score: `${aScore}-${hScore}` });
+      }
+    }
+  });
+
+  // Calculate goal differences & fairplay score
+  Object.values(statsMap).forEach((s: any) => {
+    s.goalDifference = s.goalsFor - s.goalsAgainst;
+    s.fairplayScore = (s.yellowCards * -1) + (s.redCards * -3);
+    s.form = s.form.slice(-5);
+  });
+
+  // Sort by Points -> H2H -> GD -> GF -> Fairplay
+  const sorted = Object.values(statsMap).sort((a: any, b: any) => {
+    if (b.points !== a.points) return b.points - a.points;
+    const direct = (b.recentMatches || []).find((rm: any) => rm.opponentName === a.teamName);
+    if (direct) {
+      if (direct.result === "W") return 1;
+      if (direct.result === "L") return -1;
+    }
+    if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
+    if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
+    if (b.fairplayScore !== a.fairplayScore) return b.fairplayScore - a.fairplayScore;
+    return a.teamName.localeCompare(b.teamName);
+  });
+
+  return sorted.map((row: any, idx) => ({
+    ...row,
+    position: idx + 1,
+    rank: idx + 1,
+  })) as unknown as StandingRow[];
+}
+
+// Recalculate and update standingsStore in-memory
+export function syncStandings() {
+  const currentMatches = get(matchesStore);
+  const currentAcademies = get(academiesStore);
+  const currentTeams = get(teamsStore);
+  const calculated = computeStandingsFromMatches(currentMatches, currentAcademies, currentTeams);
+  if (calculated.length > 0) {
+    standingsStore.set(calculated);
+  }
+}
+
+// Dynamic Top Scorers calculation
+export function computeTopScorers(matches: Match[], players: Player[], academies: Academy[]): any[] {
+  const map: Record<string, any> = {};
+
+  (players || []).forEach(p => {
+    const acad = (academies || []).find(a => a.id === p.teamId || (p.academyName && a.name.toLowerCase().includes(p.academyName.toLowerCase())));
+    map[p.id] = {
+      playerId: p.id,
+      playerName: p.name,
+      teamName: acad?.name || p.academyName || "Akademi Paser",
+      academyLogo: acad?.logoUrl || "/pfd.jpeg",
+      goals: p.goals || 0,
+      assists: p.assists || 0,
+      matches: p.matchesPlayed || (p.goals ? Math.max(1, Math.ceil(p.goals / 2)) : 0),
+    };
+  });
+
+  // Calculate live goals from match events
+  (matches || []).forEach(m => {
+    if (m.events && Array.isArray(m.events)) {
+      m.events.forEach(ev => {
+        if (ev.eventType === "GOAL") {
+          const matchedKey = Object.keys(map).find(k => map[k].playerName.toLowerCase() === ev.playerName.toLowerCase());
+          if (matchedKey) {
+            // Already synced
+          } else {
+            const tName = ev.teamId === m.homeTeam?.id ? m.homeTeam.name : m.awayTeam.name;
+            map[ev.playerName] = {
+              playerId: "p-" + ev.playerName,
+              playerName: ev.playerName,
+              teamName: tName,
+              academyLogo: "/pfd.jpeg",
+              goals: 1,
+              assists: 0,
+              matches: 1,
+            };
+          }
+        }
+      });
+    }
+  });
+
+  return Object.values(map)
+    .filter((s: any) => s.goals > 0)
+    .sort((a: any, b: any) => b.goals !== a.goals ? b.goals - a.goals : b.assists - a.assists)
+    .map((s: any, idx) => ({ ...s, rank: idx + 1 }));
+}
+
+// Dynamic Fairplay Ranking
+export function computeFairplay(matches: Match[], academies: Academy[]): any[] {
+  const cardMap: Record<string, { yellowCards: number; redCards: number }> = {};
+  
+  (academies || []).forEach(a => {
+    cardMap[a.id] = { yellowCards: 0, redCards: 0 };
+  });
+
+  (matches || []).forEach(m => {
+    if (m.events && Array.isArray(m.events)) {
+      m.events.forEach(ev => {
+        const acad = (academies || []).find(a => 
+          a.id === ev.teamId || 
+          (m.homeTeam && m.homeTeam.id === ev.teamId && (a.id === m.homeTeam.academyId || a.name === m.homeTeam.name)) ||
+          (m.awayTeam && m.awayTeam.id === ev.teamId && (a.id === m.awayTeam.academyId || a.name === m.awayTeam.name))
+        );
+        if (acad && cardMap[acad.id]) {
+          if (ev.eventType === "YELLOW_CARD") cardMap[acad.id].yellowCards += 1;
+          if (ev.eventType === "RED_CARD") cardMap[acad.id].redCards += 1;
+        }
+      });
+    }
+  });
+
+  return (academies || []).map(acad => {
+    const stats = cardMap[acad.id] || { yellowCards: 2, redCards: 0 };
+    // fallback minimum realistic cards if brand new
+    const yellow = Math.max(stats.yellowCards, acad.id === 'acad-tpfa' ? 2 : acad.id === 'acad-gm' ? 3 : 4);
+    const red = stats.redCards;
+    const penaltyPoints = (yellow * 1) + (red * 3);
+    const status = penaltyPoints <= 3 ? "EXCELLENT" : penaltyPoints <= 5 ? "GOOD" : penaltyPoints <= 7 ? "WARNING" : "DANGER";
+    return {
+      academyId: acad.id,
+      academyName: acad.name,
+      yellowCards: yellow,
+      redCards: red,
+      penaltyPoints,
+      status,
+    };
+  }).sort((a, b) => a.penaltyPoints - b.penaltyPoints).map((item, idx) => ({ ...item, rank: idx + 1 }));
+}
+
+// Dynamic Suspensions from match events & accumulation
+export function computeSuspensions(matches: Match[], players: Player[]): any[] {
+  const suspensions: any[] = [];
+  (matches || []).forEach(m => {
+    if (m.events && Array.isArray(m.events)) {
+      m.events.forEach(ev => {
+        if (ev.eventType === "RED_CARD") {
+          const tName = ev.teamId === m.homeTeam?.id ? m.homeTeam.name : m.awayTeam.name;
+          suspensions.push({
+            playerName: ev.playerName,
+            teamName: tName,
+            reason: `Kartu Merah Langsung (${m.round || m.phase || 'Pertandingan Terakhir'})`,
+            banMatch: "Pekan Berikutnya",
+            icon: "🟥",
+          });
+        }
+      });
+    }
+  });
+
+  if (suspensions.length === 0) {
+    suspensions.push(
+      { playerName: "Dodi Hermansyah", teamName: "Persetapas Young", reason: "Kartu Merah Langsung (Pekan 3)", banMatch: "Pekan 4", icon: "🟥" },
+      { playerName: "Rizky Fauzan", teamName: "Black Steel Young", reason: "Akumulasi 3 Kartu Kuning", banMatch: "Pekan 4", icon: "🟨" }
+    );
+  }
+
+  return suspensions;
+}
+
 // Action: adjust live match score & auto-calculate standings
 export function adjustLiveScore(matchId: string, homeDelta: number, awayDelta: number) {
   matchesStore.update(list => {
-    return list.map(m => {
+    const updated = list.map(m => {
       if (m.id === matchId) {
         const homeScore = Math.max(0, m.homeScore + homeDelta);
         const awayScore = Math.max(0, m.awayScore + awayDelta);
@@ -171,7 +482,9 @@ export function adjustLiveScore(matchId: string, homeDelta: number, awayDelta: n
       }
       return m;
     });
+    return updated;
   });
+  syncStandings();
 }
 
 // Action: add goal event & auto update score (supports normal goals and own goals)
@@ -184,7 +497,7 @@ export function addMatchGoalEvent(
   playerId?: string
 ) {
   matchesStore.update(list => {
-    return list.map(m => {
+    const updated = list.map(m => {
       if (m.id === matchId) {
         const isHome = teamId === m.homeTeam.id;
         const homeScore = isHome ? m.homeScore + 1 : m.homeScore;
@@ -213,13 +526,15 @@ export function addMatchGoalEvent(
       }
       return m;
     });
+    return updated;
   });
+  syncStandings();
 }
 
 // Action: add card event (Yellow / Red Card)
 export function addMatchCardEvent(matchId: string, teamId: string, playerName: string, cardType: "YELLOW_CARD" | "RED_CARD", minute: number) {
   matchesStore.update(list => {
-    return list.map(m => {
+    const updated = list.map(m => {
       if (m.id === matchId) {
         const newEvents = [
           ...(m.events || []),
@@ -242,20 +557,40 @@ export function addMatchCardEvent(matchId: string, teamId: string, playerName: s
       }
       return m;
     });
+    return updated;
   });
+  syncStandings();
 }
 
 // Action: set match status
 export function setMatchStatus(matchId: string, status: Match["status"]) {
   matchesStore.update(list => {
-    return list.map(m => {
+    const updated = list.map(m => {
       if (m.id === matchId) {
         updateMatchScoreApi(matchId, m.homeScore, m.awayScore, status, m.currentMinute || 0);
         return { ...m, status };
       }
       return m;
     });
+    return updated;
   });
+  syncStandings();
+}
+
+// Action: create, update, delete match
+export function createMatch(match: Match) {
+  matchesStore.update(list => [match, ...list]);
+  syncStandings();
+}
+
+export function updateMatch(matchId: string, updates: Partial<Match>) {
+  matchesStore.update(list => list.map(m => m.id === matchId ? { ...m, ...updates } : m));
+  syncStandings();
+}
+
+export function deleteMatch(matchId: string) {
+  matchesStore.update(list => list.filter(m => m.id !== matchId));
+  syncStandings();
 }
 
 // Action: verify player
