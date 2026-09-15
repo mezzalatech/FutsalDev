@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { TopScorer } from "../types";
+  import { dynamicTopScorersStore } from "../stores/futsal";
   export let scorers: TopScorer[] = [];
+
+  $: activeScorers = scorers && scorers.length > 0 ? scorers : $dynamicTopScorersStore;
 </script>
 
 <div class="glass-panel rounded-3xl p-6 border border-brand-500/20 shadow-2xl">
@@ -13,7 +16,7 @@
   </div>
 
   <div class="space-y-3.5">
-    {#each scorers as scorer}
+    {#each activeScorers.slice(0, 8) as scorer}
       <div class="flex items-center justify-between p-3 rounded-2xl bg-navy-950/60 border border-brand-500/15 hover:border-brand-400/40 transition shadow-sm">
         <div class="flex items-center space-x-3">
           <span class="w-6 h-6 rounded-full {scorer.rank === 1 ? 'bg-gradient-to-tr from-brand-600 to-brand-300 text-navy-950 font-black shadow-md shadow-brand-500/30' : 'bg-navy-900 text-teal-200 font-bold border border-white/10'} text-xs flex items-center justify-center">

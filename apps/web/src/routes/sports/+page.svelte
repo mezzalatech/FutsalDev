@@ -121,15 +121,15 @@
                 <span class="font-bold text-black/50 uppercase">{match.ageCategory} • {match.phase || 'Liga Paser'}</span>
                 {#if match.status === 'LIVE'}
                   <span class="px-2.5 py-0.5 rounded-full bg-rose-500 text-white font-black text-[10px] animate-pulse">
-                    ● LIVE {match.minute || '20'}'
+                    ● LIVE {match.currentMinute || match.minute || '34'}'
                   </span>
-                {:else if match.status === 'FINISHED'}
-                  <span class="px-2.5 py-0.5 rounded-full bg-black/10 text-black/80 font-bold text-[10px]">
+                {:else if match.status === 'FINISHED' || match.status === 'FT'}
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-500/30 font-bold text-[10px]">
                     FT (Selesai)
                   </span>
                 {:else}
                   <span class="px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-900 font-bold text-[10px]">
-                    {match.date} • {match.time}
+                    {match.matchDate || 'Terjadwal'}
                   </span>
                 {/if}
               </div>
@@ -144,7 +144,7 @@
 
                 <!-- Center Score Box -->
                 <div class="px-4 py-2 rounded-2xl bg-[#0d0d0d] text-white font-tilt-warp text-2xl flex-shrink-0 shadow-md">
-                  {#if match.status === 'FINISHED' || match.status === 'LIVE'}
+                  {#if match.status === 'FINISHED' || match.status === 'FT' || match.status === 'LIVE'}
                     {match.homeScore} : {match.awayScore}
                   {:else}
                     <span class="text-xs text-white/50 font-host-grotesk">VS</span>
@@ -158,15 +158,28 @@
                 </div>
               </div>
 
-              <!-- Location & Referee Details -->
-              <div class="space-y-1.5 text-xs font-host-grotesk text-black/60">
-                <div class="flex items-center justify-between">
-                  <span>📍 {match.venue}</span>
-                  <span class="font-bold text-black">{match.court || 'Court 1'}</span>
+              <!-- Match Events if any -->
+              {#if match.events && match.events.length > 0}
+                <div class="p-2.5 rounded-xl bg-[#fafafa] border border-black/5 text-[11px] font-host-grotesk space-y-1">
+                  {#each match.events.slice(0, 4) as ev}
+                    <div class="flex items-center justify-between text-black/70">
+                      <span class="truncate">
+                        {#if ev.eventType === 'GOAL'}⚽ {ev.playerName}{:else if ev.eventType === 'YELLOW_CARD'}🟨 {ev.playerName}{:else if ev.eventType === 'RED_CARD'}🟥 {ev.playerName}{:else}{ev.playerName}{/if}
+                      </span>
+                      <span class="font-mono font-bold text-black/40 ml-2">{ev.minute}'</span>
+                    </div>
+                  {/each}
                 </div>
-                {#if match.referee}
+              {/if}
+
+              <!-- Location & Referee Details -->
+              <div class="space-y-1 text-xs font-host-grotesk text-black/60 pt-1">
+                <div class="flex items-center justify-between">
+                  <span class="truncate">📍 {match.venue}</span>
+                </div>
+                {#if match.referee1 || match.referee}
                   <div class="text-[11px] text-black/40">
-                    Wasit: {match.referee}
+                    Wasit: {match.referee1 || match.referee}
                   </div>
                 {/if}
               </div>

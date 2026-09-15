@@ -29,9 +29,9 @@
   function getH2HResult(homeAcadId: string, awayAcadId: string) {
     if (homeAcadId === awayAcadId) return "—";
     const m = $matchesStore.find(match => 
-      (match.homeTeam?.id === homeAcadId || match.homeTeam?.academyId === homeAcadId || (match.homeTeam?.name && match.homeTeam.name.includes(homeAcadId))) &&
-      (match.awayTeam?.id === awayAcadId || match.awayTeam?.academyId === awayAcadId || (match.awayTeam?.name && match.awayTeam.name.includes(awayAcadId))) &&
-      match.status === "FINISHED"
+      (match.homeTeam?.id === homeAcadId || match.homeTeam?.academyId === homeAcadId || (match.homeTeam?.name && match.homeTeam.name.toLowerCase().includes(homeAcadId.replace('acad-', '').toLowerCase()))) &&
+      (match.awayTeam?.id === awayAcadId || match.awayTeam?.academyId === awayAcadId || (match.awayTeam?.name && match.awayTeam.name.toLowerCase().includes(awayAcadId.replace('acad-', '').toLowerCase()))) &&
+      (match.status === "FINISHED" || match.status === "FT" || match.status === "LIVE")
     );
     if (m) {
       return `${m.homeScore} - ${m.awayScore}`;

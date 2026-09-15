@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { StandingRow, PointSystemRule } from "../types";
+  import { standingsStore } from "../stores/futsal";
   
   export let standings: StandingRow[] = [];
   export let title = "Klasemen Sementara Liga AAFI 2026";
@@ -17,8 +18,10 @@
   let selectedTeamDetail: StandingRow | null = null;
   let hoveredFormMatch: any = null;
 
+  $: activeData = standings && standings.length > 0 ? standings : $standingsStore;
+
   // Re-calculate points dynamically based on selected rule
-  $: processedStandings = standings.map((row) => {
+  $: processedStandings = activeData.map((row) => {
     let pts = 0;
     const mn = row.regularWon ?? row.won ?? 0;
     const mp = row.penaltyWon ?? 0;

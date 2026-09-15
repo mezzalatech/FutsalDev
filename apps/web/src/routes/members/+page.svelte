@@ -20,7 +20,12 @@
   }
 
   $: academyRoster = selectedAcademyForRoster
-    ? $playersStore.filter(p => p.teamId === selectedAcademyForRoster!.id || (p.academyName && p.academyName.toLowerCase().includes(selectedAcademyForRoster!.name.toLowerCase())))
+    ? $playersStore.filter(p => 
+        p.teamId === selectedAcademyForRoster!.id || 
+        p.teamId === selectedAcademyForRoster!.id.replace('acad-', 't-') ||
+        (p.academyName && (p.academyName.toLowerCase().includes(selectedAcademyForRoster!.name.toLowerCase()) || selectedAcademyForRoster!.name.toLowerCase().includes(p.academyName.toLowerCase()))) ||
+        (p.teamName && (p.teamName.toLowerCase().includes(selectedAcademyForRoster!.name.toLowerCase()) || selectedAcademyForRoster!.name.toLowerCase().includes(p.teamName.toLowerCase())))
+      )
     : [];
 </script>
 

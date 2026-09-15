@@ -1,5 +1,5 @@
-import { writable, get } from "svelte/store";
-import type { Match, StandingRow, Player, Academy, Article, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, PlayerTransfer } from "../types";
+import { writable, get, derived } from "svelte/store";
+import type { Match, StandingRow, Player, Academy, Article, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, PlayerTransfer, PointSystemRule } from "../types";
 import { mockMatches, mockStandings, mockPlayers, mockAcademies, mockArticles, mockTeams, mockCompetitions, mockVenues } from "../mock-data";
 import { updateMatchScoreApi, verifyPlayerApi, createCompetitionApi, updateCompetitionApi, deleteCompetitionApi, createMatchEventApi } from "../api";
 
@@ -263,7 +263,7 @@ export function computeStandingsFromMatches(
       });
     }
 
-    if (m.status === "FINISHED" && homeKey && awayKey) {
+    if ((m.status === "FINISHED" || m.status === "FT" || m.status === "LIVE") && homeKey && awayKey) {
       const homeStats = statsMap[homeKey];
       const awayStats = statsMap[awayKey];
       const hScore = Number(m.homeScore) || 0;
@@ -356,14 +356,15 @@ export function computeTopScorers(matches: Match[], players: Player[], academies
 
   (players || []).forEach(p => {
     const acad = (academies || []).find(a => a.id === p.teamId || (p.academyName && a.name.toLowerCase().includes(p.academyName.toLowerCase())));
+    const pName = p.fullName || (p as any).name || "Pemain Paser";
     map[p.id] = {
       playerId: p.id,
-      playerName: p.name,
+      playerName: pName,
       teamName: acad?.name || p.academyName || "Akademi Paser",
       academyLogo: acad?.logoUrl || "/pfd.jpeg",
-      goals: p.goals || 0,
-      assists: p.assists || 0,
-      matches: p.matchesPlayed || (p.goals ? Math.max(1, Math.ceil(p.goals / 2)) : 0),
+      goals: (p as any).goals || 0,
+      assists: (p as any).assists || 0,
+      matches: (p as any).matchesPlayed || ((p as any).goals ? Math.max(1, Math.ceil((p as any).goals / 2)) : 0),
     };
   });
 
@@ -372,13 +373,17 @@ export function computeTopScorers(matches: Match[], players: Player[], academies
     if (m.events && Array.isArray(m.events)) {
       m.events.forEach(ev => {
         if (ev.eventType === "GOAL") {
-          const matchedKey = Object.keys(map).find(k => map[k].playerName.toLowerCase() === ev.playerName.toLowerCase());
+          const matchedKey = Object.keys(map).find(k => 
+            (ev.playerId && k === ev.playerId) || 
+            map[k].playerName.toLowerCase() === ev.playerName.toLowerCase()
+          );
           if (matchedKey) {
-            // Already synced
+            map[matchedKey].goals += 1;
+            map[matchedKey].matches = Math.max(map[matchedKey].matches, 1);
           } else {
             const tName = ev.teamId === m.homeTeam?.id ? m.homeTeam.name : m.awayTeam.name;
             map[ev.playerName] = {
-              playerId: "p-" + ev.playerName,
+              playerId: ev.playerId || ("p-" + ev.playerName),
               playerName: ev.playerName,
               teamName: tName,
               academyLogo: "/pfd.jpeg",
@@ -411,8 +416,8 @@ export function computeFairplay(matches: Match[], academies: Academy[]): any[] {
       m.events.forEach(ev => {
         const acad = (academies || []).find(a => 
           a.id === ev.teamId || 
-          (m.homeTeam && m.homeTeam.id === ev.teamId && (a.id === m.homeTeam.academyId || a.name === m.homeTeam.name)) ||
-          (m.awayTeam && m.awayTeam.id === ev.teamId && (a.id === m.awayTeam.academyId || a.name === m.awayTeam.name))
+          (m.homeTeam && (m.homeTeam.id === ev.teamId || m.homeTeam.academyId === a.id || a.name === m.homeTeam.name)) ||
+          (m.awayTeam && (m.awayTeam.id === ev.teamId || m.awayTeam.academyId === a.id || a.name === m.awayTeam.name))
         );
         if (acad && cardMap[acad.id]) {
           if (ev.eventType === "YELLOW_CARD") cardMap[acad.id].yellowCards += 1;
@@ -423,9 +428,8 @@ export function computeFairplay(matches: Match[], academies: Academy[]): any[] {
   });
 
   return (academies || []).map(acad => {
-    const stats = cardMap[acad.id] || { yellowCards: 2, redCards: 0 };
-    // fallback minimum realistic cards if brand new
-    const yellow = Math.max(stats.yellowCards, acad.id === 'acad-tpfa' ? 2 : acad.id === 'acad-gm' ? 3 : 4);
+    const stats = cardMap[acad.id] || { yellowCards: 0, redCards: 0 };
+    const yellow = stats.yellowCards;
     const red = stats.redCards;
     const penaltyPoints = (yellow * 1) + (red * 3);
     const status = penaltyPoints <= 3 ? "EXCELLENT" : penaltyPoints <= 5 ? "GOOD" : penaltyPoints <= 7 ? "WARNING" : "DANGER";
@@ -470,7 +474,52 @@ export function computeSuspensions(matches: Match[], players: Player[]): any[] {
   return suspensions;
 }
 
-// Action: adjust live match score & auto-calculate standings
+// Dynamic Head-to-Head Matrix between 10 academies
+export function computeH2HMatrix(matches: Match[], academies: Academy[]) {
+  const list = academies || [];
+  return list.map((rowAcad, rowIdx) => {
+    return list.map((colAcad, colIdx) => {
+      if (rowIdx === colIdx) {
+        return { text: "—", status: "SELF" };
+      }
+      const match = (matches || []).find(m => 
+        ((m.homeTeam?.id === rowAcad.id || m.homeTeam?.academyId === rowAcad.id || (m.homeTeam?.name && m.homeTeam.name.includes(rowAcad.name))) &&
+         (m.awayTeam?.id === colAcad.id || m.awayTeam?.academyId === colAcad.id || (m.awayTeam?.name && m.awayTeam.name.includes(colAcad.name))))
+      );
+      if (match && (match.status === "FT" || match.status === "LIVE" || match.status === "FINISHED")) {
+        return { text: `${match.homeScore} - ${match.awayScore}`, status: match.status };
+      }
+      return { text: "vs", status: "UNPLAYED" };
+    });
+  });
+}
+
+// Derived Reactive Stores for Automatic UI Sync
+export const dynamicStandingsStore = derived(
+  [matchesStore, academiesStore, teamsStore],
+  ([$matches, $academies, $teams]) => computeStandingsFromMatches($matches, $academies, $teams)
+);
+
+export const dynamicTopScorersStore = derived(
+  [matchesStore, playersStore, academiesStore],
+  ([$matches, $players, $academies]) => computeTopScorers($matches, $players, $academies)
+);
+
+export const dynamicFairplayStore = derived(
+  [matchesStore, academiesStore],
+  ([$matches, $academies]) => computeFairplay($matches, $academies)
+);
+
+export const dynamicSuspensionsStore = derived(
+  [matchesStore, playersStore],
+  ([$matches, $players]) => computeSuspensions($matches, $players)
+);
+
+export const dynamicH2HMatrixStore = derived(
+  [matchesStore, academiesStore],
+  ([$matches, $academies]) => computeH2HMatrix($matches, $academies)
+);
+
 export function adjustLiveScore(matchId: string, homeDelta: number, awayDelta: number) {
   matchesStore.update(list => {
     const updated = list.map(m => {

@@ -186,15 +186,15 @@
               <span class="font-bold text-black/60 uppercase">{match.ageCategory} • {match.phase || 'Liga Paser'}</span>
               {#if match.status === 'LIVE'}
                 <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[10px] animate-pulse">
-                  ● LIVE {match.minute || '20'}'
+                  ● LIVE {match.currentMinute || match.minute || '34'}'
                 </span>
-              {:else if match.status === 'FINISHED'}
-                <span class="px-2 py-0.5 rounded-full bg-black/10 text-black/80 font-bold text-[10px]">
-                  Selesai
+              {:else if match.status === 'FINISHED' || match.status === 'FT'}
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-500/30 font-bold text-[10px]">
+                  FT Selesai
                 </span>
               {:else}
                 <span class="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-800 font-bold text-[10px]">
-                  {match.date} {match.time}
+                  {match.matchDate || 'Terjadwal'}
                 </span>
               {/if}
             </div>
@@ -211,7 +211,7 @@
 
               <!-- Score -->
               <div class="px-4 font-tilt-warp text-xl text-black flex-shrink-0">
-                {#if match.status === 'FINISHED' || match.status === 'LIVE'}
+                {#if match.status === 'FINISHED' || match.status === 'FT' || match.status === 'LIVE'}
                   {match.homeScore} - {match.awayScore}
                 {:else}
                   <span class="text-xs text-black/40 font-host-grotesk font-bold">VS</span>
