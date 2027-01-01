@@ -41,5 +41,8 @@ describe("Frontend Security & Config Unit Tests", () => {
     expect(hasPermission("OPERATOR", "/admin/akademi")).toBe(false);
     expect(hasPermission("ACADEMY_ADMIN", "/manager")).toBe(true);
     expect(hasPermission("ACADEMY_ADMIN", "/admin/users")).toBe(false);
+    expect(hasPermission("PLAYER", "/player")).toBe(true);
+    expect(hasPermission("PLAYER", "/admin")).toBe(false);
+    expect(hasPermission("PLAYER", "/manager")).toBe(false);
   });
 });

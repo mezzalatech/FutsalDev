@@ -4,6 +4,20 @@ import { db, players, teams } from "../db";
 import { eq, desc } from "drizzle-orm";
 import { getJwtSecret, requireRole } from "../middleware/auth";
 
+export function isValidAssetUrl(value: string | undefined | null, allowWebpData = false): boolean {
+  if (!value) return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://") || trimmed.startsWith("/uploads/")) {
+    return true;
+  }
+  if (allowWebpData && trimmed.startsWith("data:image/webp;base64,")) {
+    // Cap compressed WebP data URL at ~100 KB raw string length to protect storage
+    return trimmed.length <= 140_000;
+  }
+  return false;
+}
+
 export function checkAgeEligibility(birthDateStr: string, ageCategory: string, seasonYear = 2026) {
   if (!birthDateStr) {
     return { eligible: false, age: 0, maxAge: 0, message: "Tanggal lahir pemain tidak tersedia" };
@@ -64,6 +78,154 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
       return { success: false, message: err.message || "Gagal memuat pemain", data: [] };
     }
   })
+  .get("/me", async ({ headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["PLAYER"]);
+    if ("error" in auth) return auth.error;
+    if (!auth.user.playerId) {
+      set.status = 404;
+      return { success: false, message: "Profil pemain belum terhubung dengan akun ini" };
+    }
+
+    const player = await db.query.players.findFirst({
+      where: eq(players.id, auth.user.playerId),
+    });
+    if (!player) {
+      set.status = 404;
+      return { success: false, message: "Data pemain tidak ditemukan" };
+    }
+
+    const team = await db.query.teams.findFirst({ where: eq(teams.id, player.teamId) });
+    const acad = team
+      ? (await db.query.academies.findMany()).find((a) => a.id === team.academyId)
+      : undefined;
+
+    return {
+      success: true,
+      data: {
+        ...player,
+        teamName: team?.name || "Tim Futsal",
+        ageCategory: team?.ageCategory || "U16",
+        academyName: acad?.name || "Akademi Futsal",
+      },
+    };
+  })
+  .patch(
+    "/me",
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["PLAYER"]);
+      if ("error" in auth) return auth.error;
+      if (!auth.user.playerId) {
+        set.status = 404;
+        return { success: false, message: "Profil pemain belum terhubung dengan akun ini" };
+      }
+
+      const existing = await db.query.players.findFirst({
+        where: eq(players.id, auth.user.playerId),
+      });
+      if (!existing) {
+        set.status = 404;
+        return { success: false, message: "Data pemain tidak ditemukan" };
+      }
+
+      const nextTeamId = body.teamId ?? existing.teamId;
+      const team = await db.query.teams.findFirst({ where: eq(teams.id, nextTeamId) });
+      if (!team) {
+        set.status = 400;
+        return { success: false, message: "Tim yang dipilih tidak ditemukan" };
+      }
+
+      const nextBirthDate = body.birthDate ?? existing.birthDate;
+      const ageCheck = checkAgeEligibility(nextBirthDate, team.ageCategory || "U16");
+      if (!ageCheck.eligible) {
+        set.status = 400;
+        return { success: false, error: "AGE_INELIGIBLE", message: ageCheck.message };
+      }
+
+      const urlChecks = [
+        { label: "Foto", value: body.photoUrl, allowWebpData: true },
+        { label: "Dokumen Google Drive", value: body.documentDriveUrl, allowWebpData: false },
+        { label: "Akte Kelahiran", value: body.documentAkteUrl, allowWebpData: false },
+        { label: "Kartu Keluarga", value: body.documentKkUrl, allowWebpData: false },
+        { label: "Bukti NISN", value: body.documentNisnUrl, allowWebpData: false },
+      ];
+      for (const f of urlChecks) {
+        if (f.value !== undefined && !isValidAssetUrl(f.value, f.allowWebpData)) {
+          set.status = 400;
+          return { success: false, message: `${f.label} tidak valid. Gunakan tautan https:// atau WebP ≤ 100 KB.` };
+        }
+      }
+
+      const updateData: Record<string, any> = {};
+      if (body.fullName !== undefined) updateData.fullName = body.fullName.trim();
+      if (body.nickname !== undefined) updateData.nickname = body.nickname?.trim() || null;
+      if (body.nisn !== undefined) updateData.nisn = body.nisn?.trim() || null;
+      if (body.birthPlace !== undefined) updateData.birthPlace = body.birthPlace.trim();
+      if (body.birthDate !== undefined) updateData.birthDate = body.birthDate.trim();
+      if (body.jerseyNumber !== undefined) updateData.jerseyNumber = Number(body.jerseyNumber);
+      if (body.position !== undefined) updateData.position = body.position;
+      if (body.teamId !== undefined) updateData.teamId = body.teamId;
+      if (body.photoUrl !== undefined) updateData.photoUrl = body.photoUrl?.trim() || null;
+      if (body.documentDriveUrl !== undefined) updateData.documentDriveUrl = body.documentDriveUrl?.trim() || null;
+      if (body.documentAkteUrl !== undefined) updateData.documentAkteUrl = body.documentAkteUrl?.trim() || null;
+      if (body.documentKkUrl !== undefined) updateData.documentKkUrl = body.documentKkUrl?.trim() || null;
+      if (body.documentNisnUrl !== undefined) updateData.documentNisnUrl = body.documentNisnUrl?.trim() || null;
+
+      // Identity/document edits after approval require admin re-verification
+      const identityChanged =
+        (body.fullName !== undefined && body.fullName.trim() !== existing.fullName) ||
+        (body.birthDate !== undefined && body.birthDate.trim() !== existing.birthDate) ||
+        (body.birthPlace !== undefined && body.birthPlace.trim() !== existing.birthPlace) ||
+        (body.nisn !== undefined && (body.nisn?.trim() || null) !== (existing.nisn || null)) ||
+        (body.teamId !== undefined && body.teamId !== existing.teamId) ||
+        (body.documentDriveUrl !== undefined && (body.documentDriveUrl?.trim() || null) !== (existing.documentDriveUrl || null)) ||
+        (body.documentAkteUrl !== undefined && (body.documentAkteUrl?.trim() || null) !== (existing.documentAkteUrl || null)) ||
+        (body.documentKkUrl !== undefined && (body.documentKkUrl?.trim() || null) !== (existing.documentKkUrl || null)) ||
+        (body.documentNisnUrl !== undefined && (body.documentNisnUrl?.trim() || null) !== (existing.documentNisnUrl || null));
+
+      if (identityChanged && existing.verificationStatus === "APPROVED") {
+        updateData.verificationStatus = "PENDING";
+        updateData.verificationNotes = "Data identitas/dokumen diperbarui oleh pemain — menunggu verifikasi ulang.";
+      } else if (identityChanged && existing.verificationStatus === "REJECTED") {
+        updateData.verificationStatus = "PENDING";
+        updateData.verificationNotes = "Perbaikan dikirim oleh pemain — menunggu verifikasi ulang.";
+      }
+
+      const updated = await db
+        .update(players)
+        .set(updateData)
+        .where(eq(players.id, existing.id))
+        .returning();
+
+      return {
+        success: true,
+        message: identityChanged && existing.verificationStatus !== "PENDING"
+          ? "Profil diperbarui. Status kembali PENDING untuk verifikasi ulang."
+          : "Profil pemain berhasil diperbarui.",
+        data: {
+          ...updated[0],
+          teamName: team.name,
+          ageCategory: team.ageCategory,
+        },
+      };
+    },
+    {
+      body: t.Object({
+        teamId: t.Optional(t.String()),
+        fullName: t.Optional(t.String()),
+        nickname: t.Optional(t.String()),
+        nisn: t.Optional(t.String()),
+        birthPlace: t.Optional(t.String()),
+        birthDate: t.Optional(t.String()),
+        jerseyNumber: t.Optional(t.Number()),
+        position: t.Optional(t.Union([t.Literal("GK"), t.Literal("ANCHOR"), t.Literal("FLANK"), t.Literal("PIVOT")])),
+        photoUrl: t.Optional(t.String()),
+        documentDriveUrl: t.Optional(t.String()),
+        documentAkteUrl: t.Optional(t.String()),
+        documentKkUrl: t.Optional(t.String()),
+        documentNisnUrl: t.Optional(t.String()),
+      }),
+    }
+  )
   .get("/:id", async ({ params, set }) => {
     try {
       const player = await db.query.players.findFirst({
@@ -133,6 +295,7 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
           };
         }
 
+        const canSetVerification = auth.user.role === "SUPERADMIN" || auth.user.role === "ORGANIZER_ADMIN";
         const created = await db.insert(players).values({
           teamId: targetTeamId,
           fullName: body.fullName,
@@ -147,8 +310,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
           documentAkteUrl: body.documentAkteUrl || null,
           documentKkUrl: body.documentKkUrl || null,
           documentNisnUrl: body.documentNisnUrl || null,
-          verificationStatus: body.verificationStatus || "APPROVED",
-          verificationNotes: body.verificationNotes || "Didaftarkan oleh Administrator AAFI",
+          verificationStatus: canSetVerification ? (body.verificationStatus || "APPROVED") : "PENDING",
+          verificationNotes: canSetVerification
+            ? (body.verificationNotes || "Didaftarkan oleh Administrator")
+            : "Didaftarkan oleh Manajer Akademi — menunggu verifikasi admin/panpel.",
         }).returning();
 
         set.status = 201;
@@ -433,8 +598,9 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
         if (body.documentAkteUrl !== undefined) updateData.documentAkteUrl = body.documentAkteUrl;
         if (body.documentKkUrl !== undefined) updateData.documentKkUrl = body.documentKkUrl;
         if (body.documentNisnUrl !== undefined) updateData.documentNisnUrl = body.documentNisnUrl;
-        if (body.verificationStatus !== undefined) updateData.verificationStatus = body.verificationStatus;
-        if (body.verificationNotes !== undefined) updateData.verificationNotes = body.verificationNotes;
+        const canSetVerification = auth.user.role === "SUPERADMIN" || auth.user.role === "ORGANIZER_ADMIN";
+        if (canSetVerification && body.verificationStatus !== undefined) updateData.verificationStatus = body.verificationStatus;
+        if (canSetVerification && body.verificationNotes !== undefined) updateData.verificationNotes = body.verificationNotes;
 
         const updated = await db
           .update(players)

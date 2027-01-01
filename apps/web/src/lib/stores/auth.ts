@@ -1,6 +1,6 @@
 import { writable } from "svelte/store";
 
-export type UserRole = "SUPERADMIN" | "ORGANIZER_ADMIN" | "OPERATOR" | "ACADEMY_ADMIN";
+export type UserRole = "SUPERADMIN" | "ORGANIZER_ADMIN" | "OPERATOR" | "ACADEMY_ADMIN" | "PLAYER";
 
 export interface ManagedUser {
   id: string;
@@ -26,6 +26,7 @@ export interface UserSession {
   academyName?: string | null;
   academyId?: string | null;
   organizerId?: string | null;
+  playerId?: string | null;
   assignedTournamentId?: string | null;
   token?: string;
 }
@@ -84,6 +85,12 @@ export const roleDescriptions: Record<
     description: "Input susunan pemain (DSP) tim sendiri sebelum kick-off, pendaftaran pemain, dan mutasi atlet.",
     allowedPaths: ["/manager", "/admin/reports", "/klasemen", "/jadwal"],
   },
+  PLAYER: {
+    label: "Pemain / Atlet",
+    badgeColor: "bg-cyan-500/20 text-cyan-300 border-cyan-500/40",
+    description: "Kelola profil & dokumen pribadi, pantau status verifikasi, dan cetak KTA Digital QR.",
+    allowedPaths: ["/player", "/jadwal", "/klasemen"],
+  },
 };
 
 export function hasPermission(userRole: UserRole | undefined, path: string): boolean {
@@ -97,6 +104,8 @@ export function hasPermission(userRole: UserRole | undefined, path: string): boo
 
 export function getDefaultRouteForRole(role: UserRole | undefined): string {
   switch (role) {
+    case "PLAYER":
+      return "/player";
     case "ACADEMY_ADMIN":
       return "/manager";
     case "OPERATOR":

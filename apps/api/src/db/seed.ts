@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "fs";
 import { dirname } from "path";
-import { resolveDbPath } from "./index";
+import { db, isTurso, resolveDbPath, tursoClient } from "./index";
+import * as schema from "./schema";
 import { 
   mockAcademies, 
   mockTeams, 
@@ -13,25 +14,32 @@ import {
 } from "../../../web/src/lib/mock-data";
 
 const dbPath = resolveDbPath();
-const dbDir = dirname(dbPath);
-if (!existsSync(dbDir)) {
-  mkdirSync(dbDir, { recursive: true });
+let sqlite: Database | null = null;
+if (!isTurso) {
+  const dbDir = dirname(dbPath);
+  if (!existsSync(dbDir)) {
+    mkdirSync(dbDir, { recursive: true });
+  }
+  sqlite = new Database(dbPath);
 }
-const sqlite = new Database(dbPath);
 
-// Enable foreign keys
-sqlite.run("PRAGMA foreign_keys = OFF;");
+async function execSql(sql: string) {
+  if (tursoClient) {
+    await tursoClient.execute(sql);
+  } else if (sqlite) {
+    sqlite.run(sql);
+  }
+}
 
-// Safe column migrations for existing SQLite tables
-try { sqlite.run("ALTER TABLE users ADD COLUMN organizer_id TEXT;"); } catch {}
-try { sqlite.run("ALTER TABLE users ADD COLUMN phone TEXT;"); } catch {}
-try { sqlite.run("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE';"); } catch {}
-try { sqlite.run("ALTER TABLE competitions ADD COLUMN organizer_id TEXT;"); } catch {}
-try { sqlite.run("ALTER TABLE competitions ADD COLUMN competition_type TEXT DEFAULT 'AAFI_LEAGUE';"); } catch {}
-try { sqlite.run("ALTER TABLE competitions ADD COLUMN is_official_aafi INTEGER DEFAULT 1;"); } catch {}
+async function execSafeAlter(sql: string) {
+  try {
+    await execSql(sql);
+  } catch {
+    // column already exists
+  }
+}
 
-// Create tables directly if not exist
-sqlite.run(`
+const CREATE_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -40,6 +48,7 @@ sqlite.run(`
     role TEXT NOT NULL DEFAULT 'ACADEMY_ADMIN',
     academy_id TEXT,
     organizer_id TEXT,
+    player_id TEXT,
     phone TEXT,
     status TEXT NOT NULL DEFAULT 'ACTIVE',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -296,18 +305,172 @@ sqlite.run(`
     notes TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
-`);
+`;
 
-console.log(`✅ Database tables verified/created successfully at ${dbPath}`);
+async function ensureSchema() {
+  if (sqlite) {
+    sqlite.run("PRAGMA foreign_keys = OFF;");
+  }
+
+  const statements = CREATE_TABLES_SQL
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const stmt of statements) {
+    await execSql(stmt);
+  }
+
+  await execSafeAlter("ALTER TABLE users ADD COLUMN organizer_id TEXT;");
+  await execSafeAlter("ALTER TABLE users ADD COLUMN player_id TEXT;");
+  await execSafeAlter("ALTER TABLE users ADD COLUMN phone TEXT;");
+  await execSafeAlter("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE';");
+  await execSafeAlter("ALTER TABLE competitions ADD COLUMN organizer_id TEXT;");
+  await execSafeAlter("ALTER TABLE competitions ADD COLUMN competition_type TEXT DEFAULT 'AAFI_LEAGUE';");
+  await execSafeAlter("ALTER TABLE competitions ADD COLUMN is_official_aafi INTEGER DEFAULT 1;");
+
+  console.log(`✅ Database tables verified/created successfully (${isTurso ? "Turso libSQL" : dbPath})`);
+}
+
+async function seedTursoData() {
+  const superadminPassword = process.env.SUPERADMIN_PASSWORD || "AdminPaser2026!";
+  const seedUsers = [
+    { id: 'usr-1', name: 'Super Admin Paser Futsal Dev', email: 'admin@paserfutsal.dev', password: superadminPassword, role: 'SUPERADMIN' as const, academyId: null, organizerId: null, phone: '0853-5055-4113' },
+    { id: 'usr-2', name: 'Operator GOR Sadurengas', email: 'operator@paserfutsal.dev', password: process.env.SEED_OPERATOR_PASSWORD || 'operator123', role: 'OPERATOR' as const, academyId: null, organizerId: 'org-aafi-paser', phone: '0821-9876-5432' },
+    { id: 'usr-3', name: 'Manager TPFA Academy', email: 'tpfa@paser.dev', password: process.env.SEED_CLUB_PASSWORD || 'tpfa123', role: 'ACADEMY_ADMIN' as const, academyId: 'acad-tpfa', organizerId: null, phone: '0813-1122-3344' },
+    { id: 'usr-4', name: 'Manager Gajah Mada', email: 'gajahmada@paser.dev', password: process.env.SEED_CLUB_PASSWORD || 'gm123', role: 'ACADEMY_ADMIN' as const, academyId: 'acad-gm', organizerId: null, phone: '0813-5566-7788' },
+    { id: 'usr-5', name: 'Manager AMYM', email: 'amym@paser.dev', password: process.env.SEED_CLUB_PASSWORD || 'amym123', role: 'ACADEMY_ADMIN' as const, academyId: 'acad-amym', organizerId: null, phone: '0812-9911-2233' },
+    { id: 'usr-6', name: 'Ketua Panitia Piala Bupati Open', email: 'eo.bupati@paser.dev', password: process.env.SEED_EO_PASSWORD || 'eo123', role: 'ORGANIZER_ADMIN' as const, academyId: null, organizerId: 'org-bupati-cup', phone: '0812-3456-7890' },
+    { id: 'usr-7', name: 'Operator Lapangan Turnamen Open', email: 'operator.open@paser.dev', password: process.env.SEED_OPERATOR_PASSWORD || 'op123', role: 'OPERATOR' as const, academyId: null, organizerId: 'org-bupati-cup', phone: '0812-4455-6677' },
+  ];
+
+  for (const u of seedUsers) {
+    const passwordHash = await Bun.password.hash(u.password);
+    await db.insert(schema.users).values({
+      id: u.id, name: u.name, email: u.email, passwordHash, role: u.role,
+      academyId: u.academyId, organizerId: u.organizerId, phone: u.phone, status: 'ACTIVE',
+    }).onConflictDoNothing();
+  }
+
+  for (const org of [
+    { id: "org-aafi-paser", name: "Asosiasi Futsal Kabupaten (AFK) Paser", slug: "afk-paser", logoUrl: "/pfd.jpeg", contactPerson: "Reza Fahlefi", phone: "081234567890", email: "afk@paser.dev", address: "Sekretariat GOR Sadurengas Tana Paser", status: "ACTIVE" as const },
+    { id: "org-bupati-cup", name: "Panitia Pelaksana Piala Bupati Paser Open", slug: "piala-bupati-paser", logoUrl: "/pfd.jpeg", contactPerson: "Herman Wijaya", phone: "081398765432", email: "panitia.bupati@paser.dev", address: "Kompleks Disporapar Kab. Paser", status: "ACTIVE" as const },
+    { id: "org-youth-sport", name: "Paser Youth Sport & Entertainment EO", slug: "paser-youth-sport", logoUrl: "/pfd.jpeg", contactPerson: "Bambang Kurniawan", phone: "085244556677", email: "contact@paseryouth.id", address: "Tanah Grogot, Paser", status: "ACTIVE" as const },
+  ]) {
+    await db.insert(schema.organizers).values(org).onConflictDoNothing();
+  }
+
+  for (const acad of mockAcademies) {
+    await db.insert(schema.academies).values({
+      id: acad.id, name: acad.name, slug: acad.slug, ownerName: acad.ownerName,
+      phone: acad.phone, email: acad.email, address: acad.address, city: acad.city,
+      province: acad.province, logoUrl: acad.logoUrl || null, isVerified: Boolean(acad.isVerified),
+    }).onConflictDoNothing();
+  }
+
+  for (const t of mockTeams) {
+    await db.insert(schema.teams).values({
+      id: t.id, academyId: t.academyId, name: t.name, ageCategory: t.ageCategory,
+      headCoach: t.headCoach, coachLicense: t.coachLicense || "Lisensi Level 1 Nasional",
+    }).onConflictDoNothing();
+  }
+
+  for (const c of mockCompetitions) {
+    await db.insert(schema.competitions).values({
+      id: c.id, title: c.title, season: c.season, ageCategory: c.ageCategory, format: c.format,
+      pointSystem: c.pointSystem, tieBreakerOrder: JSON.stringify(c.tieBreakerOrder || ["H2H", "GD", "GF", "FAIRPLAY"]),
+      maxTeams: c.maxTeams, enrolledTeamIds: JSON.stringify(c.enrolledTeamIds), status: c.status,
+      startDate: c.startDate || null, endDate: c.endDate || null, venue: c.venue || null,
+      bannerUrl: c.bannerUrl || null, description: c.description || null,
+      competitionLogoUrl: c.competitionLogoUrl || null, organizerName: c.organizerName || null,
+      organizerLogoUrl: c.organizerLogoUrl || null, sponsors: JSON.stringify(c.sponsors || []),
+    }).onConflictDoNothing();
+  }
+
+  for (const p of mockPlayers) {
+    await db.insert(schema.players).values({
+      id: p.id, teamId: p.teamId, fullName: p.fullName || (p as any).name || "Pemain",
+      nickname: p.nickname || null, nisn: p.nisn || null, birthPlace: p.birthPlace || "Paser",
+      birthDate: p.birthDate || "2010-01-01", jerseyNumber: p.jerseyNumber || 10,
+      position: p.position || "FLANK", photoUrl: p.photoUrl || null,
+      documentDriveUrl: p.documentDriveUrl || null, documentAkteUrl: p.documentAkteUrl || null,
+      documentKkUrl: p.documentKkUrl || null, documentNisnUrl: p.documentNisnUrl || null,
+      verificationStatus: p.verificationStatus || "APPROVED", verificationNotes: p.verificationNotes || null,
+    }).onConflictDoNothing();
+  }
+
+  for (const m of mockMatches as any[]) {
+    const homeId = m.homeTeam?.id || "t-tpfa";
+    const awayId = m.awayTeam?.id || "t-gm";
+    const compId = m.competitionId || "comp-paser-u16";
+    const week = parseInt(String(m.round || m.phase || "1").replace(/\D/g, "")) || 1;
+    await db.insert(schema.matches).values({
+      id: m.id, competitionId: compId, homeTeamId: homeId, awayTeamId: awayId,
+      matchDate: m.matchDate, venue: m.venue || "GOR Sadurengas Tana Paser",
+      groupName: m.groupName || "Liga Utama (10 Tim)", matchWeek: week,
+      homeScore: m.homeScore ?? 0, awayScore: m.awayScore ?? 0,
+      status: m.status === "FT" || m.status === "FINISHED" ? "FT" : m.status === "LIVE" ? "LIVE" : "SCHEDULED",
+      currentMinute: m.currentMinute || 0,
+      dspTeamA: JSON.stringify(m.dspTeamA || {}),
+      dspTeamB: JSON.stringify(m.dspTeamB || {}),
+      reportDetails: JSON.stringify(m.reportDetails || {}),
+    }).onConflictDoNothing();
+  }
+
+  for (const a of mockArticles) {
+    await db.insert(schema.articles).values({
+      id: a.id, title: a.title, slug: a.slug, summary: a.summary, content: a.content,
+      coverImageUrl: a.coverImageUrl || null, category: (["BERITA", "PENGUMUMAN", "GALERI", "EDUKASI"].includes(a.category) ? a.category : "BERITA") as any,
+      authorName: a.authorName || "Humas Paser Futsal Dev", isPublished: Boolean(a.isPublished),
+    }).onConflictDoNothing();
+  }
+
+  for (const v of mockVenues) {
+    await db.insert(schema.venues).values({
+      id: v.id, name: v.name, city: v.city, province: v.province, address: v.address,
+      latitude: String(v.latitude || 0), longitude: String(v.longitude || 0),
+      length: v.length || 40, width: v.width || 20,
+      surfaceType: v.surfaceType || "Interlocking Polypropylene",
+      numberOfCourts: v.numberOfCourts || 1,
+      pitchNames: JSON.stringify(v.pitchNames || []),
+      pitches: JSON.stringify(v.pitches || []),
+      facilities: JSON.stringify(v.facilities || []),
+      photoUrl: v.photoUrl || null, contactPerson: v.contactPerson || null,
+      phone: v.phone || null, googleMapsUrl: v.googleMapsUrl || null,
+      status: (v.status || "AKTIF") as any,
+    }).onConflictDoNothing();
+  }
+
+  console.log("🏆 Turso seeding completed!");
+}
 
 export async function seed(ifEmpty = process.argv.includes("--if-empty")) {
+  await ensureSchema();
+
   if (ifEmpty) {
-    const existing = sqlite.query("SELECT COUNT(*) as count FROM users;").get() as { count: number } | null;
-    if (existing && existing.count > 0) {
-      console.log(`ℹ️ Database already seeded (${existing.count} users). Skipping seed due to --if-empty.`);
-      return;
+    if (tursoClient) {
+      const res = await tursoClient.execute("SELECT COUNT(*) as count FROM users");
+      const count = Number((res.rows[0] as any)?.count ?? 0);
+      if (count > 0) {
+        console.log(`ℹ️ Turso database already seeded (${count} users). Skipping seed.`);
+        return;
+      }
+    } else if (sqlite) {
+      const existing = sqlite.query("SELECT COUNT(*) as count FROM users;").get() as { count: number } | null;
+      if (existing && existing.count > 0) {
+        console.log(`ℹ️ Database already seeded (${existing.count} users). Skipping seed due to --if-empty.`);
+        return;
+      }
     }
   }
+
+  if (tursoClient) {
+    console.log("🌱 Seeding Turso (libSQL) dataset...");
+    await seedTursoData();
+    return;
+  }
+
+  if (!sqlite) return;
 
   console.log("🌱 Seeding official Paser Futsal dataset...");
 

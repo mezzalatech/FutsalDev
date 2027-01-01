@@ -1,5 +1,6 @@
 <script lang="ts">
   import { API_BASE, apiFetch } from "$lib/api";
+  import { compressImageToWebp } from "$lib/image-utils";
   export let currentLogo = "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80";
   export let title = "Ubah Logo Klub / Akademi";
   export let subtitle = "Upload file logo (PNG, JPG, SVG) atau pilih dari galeri preset lambang klub";
@@ -31,30 +32,12 @@
     isUploading = true;
     uploadError = "";
 
-    // Step 1: Instant local Base64 preview
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (e.target?.result) {
-        selectedUrl = e.target.result as string;
-      }
-    };
-    reader.readAsDataURL(file);
-
-    // Step 2: Upload to backend API
+    // Compress logo in browser to small WebP (<= 400px, ~20-40 KB) to save storage
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const res = await apiFetch(`${API_BASE}/uploads/logo`, {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (data.success && data.fileUrl) {
-        selectedUrl = data.fileUrl;
-      }
-    } catch (err) {
-      console.warn("Backend upload fallback to data URL", err);
+      const compressed = await compressImageToWebp(file, 400, 0.75, 90_000);
+      selectedUrl = compressed.dataUrl;
+    } catch (err: any) {
+      uploadError = err?.message || "Gagal mengompres logo ke WebP.";
     } finally {
       isUploading = false;
     }

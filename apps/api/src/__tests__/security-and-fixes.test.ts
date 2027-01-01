@@ -5,7 +5,8 @@ import { authRoutes } from "../routes/auth";
 import { userRoutes } from "../routes/users";
 import { transferRoutes } from "../routes/transfers";
 import { competitionRoutes } from "../routes/competitions";
-import { db, standings, competitions, teams, academies } from "../db";
+import { playerRoutes } from "../routes/players";
+import { db, standings, competitions, teams, academies, players, users } from "../db";
 import { and, eq } from "drizzle-orm";
 
 describe("API Auth, RBAC, Transfers & Standings Isolation Tests", () => {
@@ -169,6 +170,146 @@ describe("API Auth, RBAC, Transfers & Standings Isolation Tests", () => {
       await db.delete(competitions).where(eq(competitions.id, compB));
       await db.delete(teams).where(eq(teams.id, teamId));
       await db.delete(academies).where(eq(academies.id, acadId));
+    }
+  });
+
+  it("supports PLAYER self-registration, WebP photo, RBAC isolation, and re-verification on identity edit", async () => {
+    const app = new Elysia().use(authRoutes).use(playerRoutes).use(userRoutes);
+    const email = `player-test-${Date.now()}@paser.dev`;
+    const nisn = `99${Date.now().toString().slice(-8)}`;
+    const allTeams = await db.query.teams.findMany();
+    const u16Team = allTeams.find((t) => t.ageCategory === "U16") || allTeams[0];
+    expect(u16Team).toBeDefined();
+
+    let createdUserId = "";
+    let createdPlayerId = "";
+
+    try {
+      // 1. Reject ineligible age (> 16 for U16)
+      const tooOldRes = await app.handle(
+        new Request("http://localhost/api/auth/register-player", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            password: "PlayerPassword123!",
+            teamId: u16Team.id,
+            fullName: "Pemain Terlalu Tua",
+            birthPlace: "Paser",
+            birthDate: "2000-01-01",
+            jerseyNumber: 9,
+            position: "PIVOT",
+          }),
+        })
+      );
+      expect(tooOldRes.status).toBe(400);
+
+      // 2. Register valid PLAYER with small WebP data URL and Drive doc link
+      const smallWebp = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+      const regRes = await app.handle(
+        new Request("http://localhost/api/auth/register-player", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            password: "PlayerPassword123!",
+            phone: "081234567890",
+            teamId: u16Team.id,
+            fullName: "Atlet Uji Mandiri",
+            nisn,
+            birthPlace: "Tanah Grogot",
+            birthDate: "2011-05-10",
+            jerseyNumber: 11,
+            position: "FLANK",
+            photoUrl: smallWebp,
+            documentDriveUrl: "https://drive.google.com/drive/folders/test-doc",
+          }),
+        })
+      );
+      expect(regRes.status).toBe(201);
+      const regJson = (await regRes.json()) as any;
+      expect(regJson.success).toBe(true);
+      expect(regJson.data.user.role).toBe("PLAYER");
+      expect(regJson.data.player.verificationStatus).toBe("PENDING");
+
+      createdUserId = regJson.data.user.id;
+      createdPlayerId = regJson.data.player.id;
+      const playerHeaders = { Authorization: `Bearer ${regJson.data.token}` };
+
+      // 3. Duplicate NISN must be rejected with 409
+      const dupRes = await app.handle(
+        new Request("http://localhost/api/auth/register-player", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: `other-${email}`,
+            password: "PlayerPassword123!",
+            teamId: u16Team.id,
+            fullName: "Duplikat NISN",
+            nisn,
+            birthPlace: "Paser",
+            birthDate: "2011-05-10",
+            jerseyNumber: 12,
+            position: "GK",
+          }),
+        })
+      );
+      expect(dupRes.status).toBe(409);
+
+      // 4. PLAYER can view own profile, cannot verify or access /api/users
+      const meRes = await app.handle(
+        new Request("http://localhost/api/players/me", { headers: playerHeaders })
+      );
+      expect(meRes.status).toBe(200);
+
+      const selfApproveRes = await app.handle(
+        new Request(`http://localhost/api/players/${createdPlayerId}/verify`, {
+          method: "PATCH",
+          headers: { ...playerHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ verificationStatus: "APPROVED" }),
+        })
+      );
+      expect(selfApproveRes.status).toBe(403);
+
+      const usersForbidden = await app.handle(
+        new Request("http://localhost/api/users", { headers: playerHeaders })
+      );
+      expect(usersForbidden.status).toBe(403);
+
+      // 5. SUPERADMIN approves player; identity edit by player resets status to PENDING
+      const adminLogin = await app.handle(
+        new Request("http://localhost/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: "admin@paserfutsal.dev",
+            password: process.env.SUPERADMIN_PASSWORD || "AdminPaser2026!",
+          }),
+        })
+      );
+      const adminToken = ((await adminLogin.json()) as any).data.token;
+      const approveRes = await app.handle(
+        new Request(`http://localhost/api/players/${createdPlayerId}/verify`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ verificationStatus: "APPROVED" }),
+        })
+      );
+      expect(approveRes.status).toBe(200);
+
+      const editIdentityRes = await app.handle(
+        new Request("http://localhost/api/players/me", {
+          method: "PATCH",
+          headers: { ...playerHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ fullName: "Atlet Uji Mandiri Revisi" }),
+        })
+      );
+      expect(editIdentityRes.status).toBe(200);
+      const editJson = (await editIdentityRes.json()) as any;
+      expect(editJson.data.verificationStatus).toBe("PENDING");
+    } finally {
+      if (createdUserId) await db.delete(users).where(eq(users.id, createdUserId));
+      if (createdPlayerId) await db.delete(players).where(eq(players.id, createdPlayerId));
     }
   });
 });

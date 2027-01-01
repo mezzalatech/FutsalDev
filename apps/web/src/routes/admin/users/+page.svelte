@@ -236,6 +236,7 @@
         <option value="ORGANIZER_ADMIN">Event Organizer (EO)</option>
         <option value="OPERATOR">Operator / Wasit</option>
         <option value="ACADEMY_ADMIN">Manajer Akademi</option>
+        <option value="PLAYER">Pemain / Atlet</option>
       </select>
     </div>
 
@@ -357,6 +358,7 @@
             <option value="ORGANIZER_ADMIN">Event Organizer (EO)</option>
             <option value="OPERATOR">Operator / Wasit</option>
             <option value="ACADEMY_ADMIN">Manajer Akademi / Tim</option>
+            <option value="PLAYER">Pemain / Atlet</option>
           </select>
         </div>
 

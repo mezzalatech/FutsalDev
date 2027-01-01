@@ -14,6 +14,7 @@ function sanitizeUser(u: typeof users.$inferSelect, acadName?: string, orgName?:
     academyName: acadName || null,
     organizerId: u.organizerId,
     organizerName: orgName || null,
+    playerId: u.playerId || null,
     phone: u.phone || null,
     status: u.status,
     createdAt: u.createdAt,
@@ -91,6 +92,7 @@ export const userRoutes = new Elysia({ prefix: "/api/users" })
           t.Literal("ORGANIZER_ADMIN"),
           t.Literal("OPERATOR"),
           t.Literal("ACADEMY_ADMIN"),
+          t.Literal("PLAYER"),
         ]),
         academyId: t.Optional(t.Union([t.String(), t.Null()])),
         organizerId: t.Optional(t.Union([t.String(), t.Null()])),
@@ -141,6 +143,7 @@ export const userRoutes = new Elysia({ prefix: "/api/users" })
             t.Literal("ORGANIZER_ADMIN"),
             t.Literal("OPERATOR"),
             t.Literal("ACADEMY_ADMIN"),
+            t.Literal("PLAYER"),
           ])
         ),
         academyId: t.Optional(t.Union([t.String(), t.Null()])),

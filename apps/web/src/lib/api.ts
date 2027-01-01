@@ -1100,3 +1100,72 @@ export async function updateTransferStatusApi(
   }
 }
 
+// PLAYER SELF-REGISTRATION & PORTAL API
+export async function registerPlayerAccountApi(payload: {
+  email: string;
+  password: string;
+  phone?: string;
+  teamId: string;
+  fullName: string;
+  nickname?: string;
+  nisn?: string;
+  birthPlace: string;
+  birthDate: string;
+  jerseyNumber: number;
+  position: "GK" | "ANCHOR" | "FLANK" | "PIVOT";
+  photoUrl?: string;
+  documentDriveUrl?: string;
+  documentAkteUrl?: string;
+  documentKkUrl?: string;
+  documentNisnUrl?: string;
+}): Promise<{ success: boolean; data?: { token: string; user: any; player: Player }; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/auth/register-player`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+export async function fetchMyPlayerProfileApi(): Promise<{ success: boolean; data?: Player & { ageCategory?: string }; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/players/me`);
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+export async function updateMyPlayerProfileApi(
+  updates: Partial<{
+    teamId: string;
+    fullName: string;
+    nickname: string;
+    nisn: string;
+    birthPlace: string;
+    birthDate: string;
+    jerseyNumber: number;
+    position: "GK" | "ANCHOR" | "FLANK" | "PIVOT";
+    photoUrl: string;
+    documentDriveUrl: string;
+    documentAkteUrl: string;
+    documentKkUrl: string;
+    documentNisnUrl: string;
+  }>
+): Promise<{ success: boolean; data?: Player & { ageCategory?: string }; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/players/me`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { authStore } from "$lib/stores/auth";
+  import { authStore, getDefaultRouteForRole } from "$lib/stores/auth";
 
   let mobileMenuOpen = false;
 
@@ -93,12 +93,18 @@
         </a>
       </div>
 
-      <!-- CTA Button: Become a Member / Admin -->
+      <!-- CTA Button: Become a Member / Portal -->
       <a 
-        href="/login" 
+        href="/daftar-pemain" 
+        class="text-[12px] font-bold font-host-grotesk uppercase tracking-wide text-brand-600 hover:text-brand-700 transition"
+      >
+        Daftar Pemain
+      </a>
+      <a 
+        href={$authStore ? getDefaultRouteForRole($authStore.role) : '/login'} 
         class="athletix-btn athletix-btn-primary group"
       >
-        <span>{$authStore ? 'Portal Admin' : 'Become a Member'}</span>
+        <span>{$authStore ? ($authStore.role === 'PLAYER' ? 'Portal Pemain' : 'Portal Admin') : 'Login'}</span>
         <div class="athletix-arrow-circle">
           <!-- Arrow First -->
           <svg class="w-4 h-4 athletix-arrow-icon first" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -148,7 +154,8 @@
       <a href="/news" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">News</a>
       <a href="/resources" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Resources</a>
       <a href="/contact" on:click={() => mobileMenuOpen = false} class="py-1 text-black hover:text-black/60">Contact</a>
-      <a href="/admin" on:click={() => mobileMenuOpen = false} class="py-1 text-brand-600 font-bold">Dashboard Admin AFI</a>
+      <a href="/daftar-pemain" on:click={() => mobileMenuOpen = false} class="py-1 text-brand-600 font-bold">Daftar Akun Pemain</a>
+      <a href={$authStore ? getDefaultRouteForRole($authStore.role) : '/login'} on:click={() => mobileMenuOpen = false} class="py-1 text-navy-900 font-bold">{$authStore ? ($authStore.role === 'PLAYER' ? 'Portal Pemain' : 'Dashboard Admin') : 'Login'}</a>
     </div>
   {/if}
 </nav>

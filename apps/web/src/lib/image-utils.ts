@@ -54,3 +54,63 @@ export async function uploadLogoFile(file: File): Promise<string> {
   }
   throw new Error(data?.message || "Gagal mengunggah berkas gambar");
 }
+
+export interface CompressedWebpResult {
+  dataUrl: string;
+  sizeKB: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Compress any image file in the browser into a small WebP data URL (<= maxSize px, ~20-40 KB)
+ * so photos and logos stay lightweight inside Turso/SQLite without external object storage.
+ */
+export async function compressImageToWebp(
+  file: File,
+  maxSize = 400,
+  initialQuality = 0.72,
+  maxBytes = 90_000
+): Promise<CompressedWebpResult> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Berkas harus berupa gambar (JPG, PNG, WebP).");
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Browser tidak mendukung kompresi Canvas.");
+
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close?.();
+
+  let quality = initialQuality;
+  let dataUrl = canvas.toDataURL("image/webp", quality);
+  if (!dataUrl.startsWith("data:image/webp;base64,")) {
+    throw new Error("Browser Anda belum mendukung ekspor WebP. Gunakan tautan foto Google Drive (https://).");
+  }
+
+  let approxBytes = Math.ceil(((dataUrl.length - "data:image/webp;base64,".length) * 3) / 4);
+  while (approxBytes > maxBytes && quality > 0.35) {
+    quality = Math.max(0.35, Number((quality - 0.1).toFixed(2)));
+    dataUrl = canvas.toDataURL("image/webp", quality);
+    approxBytes = Math.ceil(((dataUrl.length - "data:image/webp;base64,".length) * 3) / 4);
+  }
+
+  if (approxBytes > maxBytes) {
+    throw new Error("Ukuran foto setelah kompresi masih terlalu besar. Pilih gambar lain atau gunakan tautan Google Drive.");
+  }
+
+  return {
+    dataUrl,
+    sizeKB: Math.max(1, Math.round(approxBytes / 1024)),
+    width,
+    height,
+  };
+}

@@ -1,7 +1,7 @@
 import { db, competitions, competitionMembers } from "../db";
 import { eq, and } from "drizzle-orm";
 
-export type CanonicalRole = "SUPERADMIN" | "ORGANIZER_ADMIN" | "OPERATOR" | "ACADEMY_ADMIN";
+export type CanonicalRole = "SUPERADMIN" | "ORGANIZER_ADMIN" | "OPERATOR" | "ACADEMY_ADMIN" | "PLAYER";
 
 export interface AuthUser {
   id: string;
@@ -10,6 +10,7 @@ export interface AuthUser {
   role: CanonicalRole;
   academyId?: string | null;
   organizerId?: string | null;
+  playerId?: string | null;
 }
 
 export function getJwtSecret(): string {
@@ -43,6 +44,7 @@ export async function extractAuthUser(
       role: payload.role as CanonicalRole,
       academyId: payload.academyId ?? null,
       organizerId: payload.organizerId ?? null,
+      playerId: payload.playerId ?? null,
     };
   } catch {
     return null;

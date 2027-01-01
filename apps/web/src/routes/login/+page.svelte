@@ -43,6 +43,7 @@
           academyId: user.academyId,
           academyName: user.academyName,
           organizerId: user.organizerId,
+          playerId: user.playerId,
           token: json.data.token,
         });
 
@@ -201,8 +202,12 @@
           <span>🛡️</span>
           <span>Sistem Otorisasi Multi-Peran Terenkripsi</span>
         </div>
-        <p class="text-[10px] text-teal-400/40">
-          Belum memiliki akun manajer klub? Hubungi Panitia / Pengurus Paser Futsal Dev.
+        <p class="text-[11px] text-teal-200/80">
+          Pemain baru belum punya akun?
+          <a href="/daftar-pemain" class="text-brand-300 font-bold hover:underline">Daftar sebagai Pemain</a>
+        </p>
+        <p class="text-[10px] text-teal-400/50">
+          Manajer akademi baru? <a href="/register" class="text-teal-300 hover:underline">Daftar Akun Akademi</a>
         </p>
       </div>
 
