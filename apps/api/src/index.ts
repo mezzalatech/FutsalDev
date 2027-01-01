@@ -85,15 +85,20 @@ const app = new Elysia()
   .use(organizerRoutes)
   .use(competitionMemberRoutes)
   .use(userRoutes)
-  .use(transferRoutes)
-  .listen({
+  .use(transferRoutes);
+
+// shortcut: Vercel serverless uses ephemeral /tmp SQLite; attach Neon/Turso or Render Persistent Disk for durable production writes.
+if (process.env.VERCEL) {
+  const { seed } = await import("./db/seed");
+  await seed(true);
+} else {
+  app.listen({
     port: Number(process.env.PORT || process.env.API_PORT || 3001),
     hostname: "0.0.0.0",
   });
+  console.log(`🦊 Elysia Futsal API server is running at http://${app.server?.hostname}:${app.server?.port}`);
+  console.log(`📚 Swagger documentation available at http://${app.server?.hostname}:${app.server?.port}/swagger`);
+}
 
-
-
-console.log(`🦊 Elysia Futsal API server is running at http://${app.server?.hostname}:${app.server?.port}`);
-console.log(`📚 Swagger documentation available at http://${app.server?.hostname}:${app.server?.port}/swagger`);
-
+export default app;
 export type App = typeof app;

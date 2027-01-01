@@ -11,6 +11,9 @@ export function resolveDbPath(): string {
   if (process.env.DATA_DIR) {
     return resolve(process.env.DATA_DIR, "dev.sqlite");
   }
+  if (process.env.VERCEL) {
+    return "/tmp/dev.sqlite";
+  }
   return resolve(import.meta.dir, "../../dev.sqlite");
 }
 

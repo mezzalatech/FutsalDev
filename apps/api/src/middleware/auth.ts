@@ -107,5 +107,6 @@ export function getPublicApiOrigin(request: Request): string {
 export function getUploadsDir(): string {
   if (process.env.UPLOADS_DIR?.trim()) return process.env.UPLOADS_DIR.trim();
   if (process.env.DATA_DIR?.trim()) return `${process.env.DATA_DIR.trim().replace(/\/+$/, "")}/uploads`;
+  if (process.env.VERCEL) return "/tmp/uploads";
   return `${process.cwd()}/public/uploads`;
 }

@@ -300,8 +300,8 @@ sqlite.run(`
 
 console.log(`✅ Database tables verified/created successfully at ${dbPath}`);
 
-async function seed() {
-  if (process.argv.includes("--if-empty")) {
+export async function seed(ifEmpty = process.argv.includes("--if-empty")) {
+  if (ifEmpty) {
     const existing = sqlite.query("SELECT COUNT(*) as count FROM users;").get() as { count: number } | null;
     if (existing && existing.count > 0) {
       console.log(`ℹ️ Database already seeded (${existing.count} users). Skipping seed due to --if-empty.`);
@@ -658,7 +658,9 @@ async function seed() {
   console.log(`- Players: ${mockPlayers.length}`);
 }
 
-seed().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (import.meta.main) {
+  seed().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
