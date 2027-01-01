@@ -111,6 +111,7 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
         title: body.title,
         season: body.season,
         ageCategory: body.ageCategory,
+        schoolLevel: (body.schoolLevel as any) || null,
         format: body.format || "LEAGUE_SINGLE_ROUND",
         pointSystem: body.pointSystem || "AAFI_3_2_1_0",
         tieBreakerOrder: Array.isArray(body.tieBreakerOrder)
@@ -140,6 +141,7 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
         title: t.String(),
         season: t.String(),
         ageCategory: t.String(),
+        schoolLevel: t.Optional(t.Union([t.Literal("SD"), t.Literal("SMP"), t.Literal("SMA"), t.Literal("KULIAH"), t.Literal("UMUM"), t.Null()])),
         format: t.Optional(t.String()),
         pointSystem: t.Optional(t.String()),
         tieBreakerOrder: t.Optional(t.Union([t.Array(t.String()), t.String()])),
@@ -182,6 +184,7 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
       if (body.title !== undefined) updatePayload.title = body.title;
       if (body.season !== undefined) updatePayload.season = body.season;
       if (body.ageCategory !== undefined) updatePayload.ageCategory = body.ageCategory;
+      if (body.schoolLevel !== undefined) updatePayload.schoolLevel = body.schoolLevel;
       if (body.format !== undefined) updatePayload.format = body.format;
       if (body.pointSystem !== undefined) updatePayload.pointSystem = body.pointSystem;
       if (body.tieBreakerOrder !== undefined) {
@@ -218,6 +221,7 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
         title: t.Optional(t.String()),
         season: t.Optional(t.String()),
         ageCategory: t.Optional(t.String()),
+        schoolLevel: t.Optional(t.Union([t.Literal("SD"), t.Literal("SMP"), t.Literal("SMA"), t.Literal("KULIAH"), t.Literal("UMUM"), t.Null()])),
         format: t.Optional(t.String()),
         pointSystem: t.Optional(t.String()),
         tieBreakerOrder: t.Optional(t.Union([t.Array(t.String()), t.String()])),

@@ -8,6 +8,7 @@
   export let params: any = undefined;
 
   let academyName = "";
+  let entityType: "ACADEMY" | "SCHOOL" | "CLUB" = "ACADEMY";
   let ownerName = "";
   let phone = "";
   let email = "";
@@ -47,6 +48,7 @@
       city,
       province,
       logoUrl,
+      entityType,
       isVerified: false,
       totalTeams: Object.values(selectedCategories).filter(Boolean).length,
       totalPlayers: 0,
@@ -148,20 +150,32 @@
           <h2 class="text-sm font-bold text-white uppercase tracking-wider">1. Profil Akademi & Lambang Resmi</h2>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div class="space-y-1">
-            <label class="font-semibold text-teal-200">Nama Akademi Futsal *</label>
+            <label for="entityType" class="font-semibold text-teal-200">Jenis Peserta *</label>
+            <select
+              id="entityType"
+              bind:value={entityType}
+              class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400"
+            >
+              <option value="ACADEMY">Akademi Futsal</option>
+              <option value="SCHOOL">Sekolah (SD/SMP/SMA)</option>
+              <option value="CLUB">Klub Umum / Komunitas</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="font-semibold text-teal-200">{entityType === 'SCHOOL' ? 'Nama Sekolah *' : 'Nama Akademi / Klub *'}</label>
             <input 
               type="text" 
               bind:value={academyName} 
               required 
-              placeholder="Contoh: Radit FC Futsal Academy" 
+              placeholder={entityType === 'SCHOOL' ? 'Contoh: SMAN 1 Tanah Grogot' : 'Contoh: Radit FC Futsal Academy'} 
               class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400" 
             />
           </div>
 
           <div class="space-y-1">
-            <label class="font-semibold text-teal-200">Nama Penanggung Jawab / Owner *</label>
+            <label class="font-semibold text-teal-200">{entityType === 'SCHOOL' ? 'Guru / Pembina *' : 'Nama Penanggung Jawab / Owner *'}</label>
             <input 
               type="text" 
               bind:value={ownerName} 

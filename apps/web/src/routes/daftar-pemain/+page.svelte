@@ -13,8 +13,11 @@
   let password = "";
   let phone = "";
 
+  let selectedEntityType: "ALL" | "ACADEMY" | "SCHOOL" | "CLUB" = "ALL";
   let selectedAcademyId = "";
   let teamId = "";
+  let schoolLevel: "" | "SD" | "SMP" | "SMA" | "KULIAH" | "UMUM" = "";
+  let currentSchoolId = "";
   let fullName = "";
   let nickname = "";
   let nisn = "";
@@ -36,9 +39,15 @@
   let errorMessage = "";
   let successMessage = "";
 
+  $: filteredAcademies = selectedEntityType === "ALL"
+    ? $academiesStore
+    : $academiesStore.filter((a) => (a.entityType || "ACADEMY") === selectedEntityType);
+
+  $: schoolList = $academiesStore.filter((a) => a.entityType === "SCHOOL");
+
   $: filteredTeams = selectedAcademyId
     ? $teamsStore.filter((t) => t.academyId === selectedAcademyId)
-    : $teamsStore;
+    : $teamsStore.filter((t) => filteredAcademies.some((a) => a.id === t.academyId));
 
   $: if (filteredTeams.length > 0 && !filteredTeams.some((t) => t.id === teamId)) {
     teamId = filteredTeams[0].id;
@@ -89,6 +98,8 @@
       birthDate,
       jerseyNumber: Number(jerseyNumber),
       position,
+      schoolLevel: schoolLevel || undefined,
+      currentSchoolId: currentSchoolId || undefined,
       photoUrl: photoUrl.trim() || undefined,
       documentDriveUrl: documentDriveUrl.trim() || undefined,
       documentAkteUrl: documentAkteUrl.trim() || undefined,
@@ -166,15 +177,24 @@
           </div>
         </div>
 
-        <!-- 2. Akademi & Tim -->
+        <!-- 2. Akademi / Sekolah & Tim -->
         <div class="space-y-3 pb-4 border-b border-brand-500/15">
-          <h2 class="text-xs font-black uppercase tracking-wider text-brand-300">2. Akademi & Kategori Usia</h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <h2 class="text-xs font-black uppercase tracking-wider text-brand-300">2. Akademi / Sekolah & Kategori Usia</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label for="academy" class="block font-semibold text-teal-200 mb-1">Filter Akademi / Klub</label>
+              <label for="entityFilter" class="block font-semibold text-teal-200 mb-1">Tipe Tim Utama</label>
+              <select id="entityFilter" bind:value={selectedEntityType} class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400">
+                <option value="ALL">Semua</option>
+                <option value="ACADEMY">Akademi</option>
+                <option value="SCHOOL">Sekolah</option>
+                <option value="CLUB">Klub Umum</option>
+              </select>
+            </div>
+            <div>
+              <label for="academy" class="block font-semibold text-teal-200 mb-1">Akademi / Sekolah</label>
               <select id="academy" bind:value={selectedAcademyId} class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400">
-                <option value="">-- Semua Akademi --</option>
-                {#each $academiesStore as acad}
+                <option value="">-- Semua --</option>
+                {#each filteredAcademies as acad}
                   <option value={acad.id}>{acad.name}</option>
                 {/each}
               </select>
@@ -184,6 +204,29 @@
               <select id="team" bind:value={teamId} required class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400">
                 {#each filteredTeams as t}
                   <option value={t.id}>{t.name} ({t.ageCategory})</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div>
+              <label for="schoolLevel" class="block font-semibold text-teal-200 mb-1">Jenjang Pendidikan Saat Ini (opsional)</label>
+              <select id="schoolLevel" bind:value={schoolLevel} class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400">
+                <option value="">-- Belum diisi --</option>
+                <option value="SD">SD / Sederajat</option>
+                <option value="SMP">SMP / Sederajat</option>
+                <option value="SMA">SMA / SMK / Sederajat</option>
+                <option value="KULIAH">Perguruan Tinggi</option>
+                <option value="UMUM">Umum / Non-Pelajar</option>
+              </select>
+            </div>
+            <div>
+              <label for="currentSchool" class="block font-semibold text-teal-200 mb-1">Sekolah Saat Ini (jika ikut turnamen sekolah)</label>
+              <select id="currentSchool" bind:value={currentSchoolId} class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400">
+                <option value="">-- Tidak dipilih --</option>
+                {#each schoolList as sch}
+                  <option value={sch.id}>{sch.name}</option>
                 {/each}
               </select>
             </div>

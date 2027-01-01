@@ -305,6 +305,21 @@ const CREATE_TABLES_SQL = `
     notes TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE TABLE IF NOT EXISTS competition_rosters (
+    id TEXT PRIMARY KEY,
+    competition_id TEXT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
+    team_id TEXT NOT NULL REFERENCES teams(id),
+    player_id TEXT NOT NULL REFERENCES players(id),
+    jersey_number INTEGER NOT NULL,
+    school_level TEXT,
+    supporting_doc_url TEXT,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE UNIQUE INDEX IF NOT EXISTS uniq_competition_player
+    ON competition_rosters (competition_id, player_id);
 `;
 
 async function ensureSchema() {
@@ -328,6 +343,10 @@ async function ensureSchema() {
   await execSafeAlter("ALTER TABLE competitions ADD COLUMN organizer_id TEXT;");
   await execSafeAlter("ALTER TABLE competitions ADD COLUMN competition_type TEXT DEFAULT 'AAFI_LEAGUE';");
   await execSafeAlter("ALTER TABLE competitions ADD COLUMN is_official_aafi INTEGER DEFAULT 1;");
+  await execSafeAlter("ALTER TABLE competitions ADD COLUMN school_level TEXT;");
+  await execSafeAlter("ALTER TABLE academies ADD COLUMN entity_type TEXT NOT NULL DEFAULT 'ACADEMY';");
+  await execSafeAlter("ALTER TABLE players ADD COLUMN school_level TEXT;");
+  await execSafeAlter("ALTER TABLE players ADD COLUMN current_school_id TEXT;");
 
   console.log(`✅ Database tables verified/created successfully (${isTurso ? "Turso libSQL" : dbPath})`);
 }

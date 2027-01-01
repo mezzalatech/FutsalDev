@@ -2,12 +2,17 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { authStore, logoutUser } from "$lib/stores/auth";
-  import { teamsStore } from "$lib/stores/futsal";
-  import { fetchMyPlayerProfileApi, updateMyPlayerProfileApi } from "$lib/api";
+  import { teamsStore, academiesStore, competitionsStore } from "$lib/stores/futsal";
+  import {
+    fetchMyPlayerProfileApi,
+    updateMyPlayerProfileApi,
+    fetchMyCompetitionRostersApi,
+    registerCompetitionRosterApi,
+  } from "$lib/api";
   import { compressImageToWebp } from "$lib/image-utils";
   import { validatePlayerAge } from "$lib/age-validator";
   import PlayerIdCardModal from "$lib/components/admin/PlayerIdCardModal.svelte";
-  import type { Player } from "$lib/types";
+  import type { Player, CompetitionRosterItem, SchoolLevel } from "$lib/types";
 
   export let data: any = undefined;
   export let params: any = undefined;
@@ -30,11 +35,24 @@
   let jerseyNumber = 10;
   let position: "GK" | "ANCHOR" | "FLANK" | "PIVOT" = "FLANK";
   let teamId = "";
+  let schoolLevel: SchoolLevel | "" = "";
+  let currentSchoolId = "";
   let photoUrl = "";
   let documentDriveUrl = "";
   let documentAkteUrl = "";
   let documentKkUrl = "";
   let documentNisnUrl = "";
+
+  // Competition roster / school tournament state
+  let myRosters: CompetitionRosterItem[] = [];
+  let joinCompId = "";
+  let joinTeamId = "";
+  let joinJersey = 10;
+  let joinSchoolLevel: SchoolLevel | "" = "";
+  let joinDocUrl = "";
+  let isJoining = false;
+  let joinMessage = "";
+  let joinError = "";
 
   function hydrateForm(p: Player & { ageCategory?: string }) {
     player = p;
@@ -46,6 +64,10 @@
     jerseyNumber = Number(p.jerseyNumber || 10);
     position = (p.position || "FLANK") as any;
     teamId = p.teamId || "";
+    schoolLevel = (p.schoolLevel || "") as SchoolLevel | "";
+    currentSchoolId = p.currentSchoolId || "";
+    joinJersey = Number(p.jerseyNumber || 10);
+    joinSchoolLevel = (p.schoolLevel || "") as SchoolLevel | "";
     photoUrl = p.photoUrl || "";
     documentDriveUrl = p.documentDriveUrl || "";
     documentAkteUrl = p.documentAkteUrl || "";
@@ -62,14 +84,48 @@
       goto($authStore.role === "ACADEMY_ADMIN" ? "/manager" : "/admin");
       return;
     }
-    const res = await fetchMyPlayerProfileApi();
+    const [res, rosters] = await Promise.all([
+      fetchMyPlayerProfileApi(),
+      fetchMyCompetitionRostersApi(),
+    ]);
     if (res.success && res.data) {
       hydrateForm(res.data);
     } else {
       errorMessage = res.message || "Gagal memuat profil pemain.";
     }
+    myRosters = rosters;
+    if ($competitionsStore.length > 0) joinCompId = $competitionsStore[0].id;
     isLoading = false;
   });
+
+  $: schoolList = $academiesStore.filter((a) => a.entityType === "SCHOOL");
+  $: openCompetitions = $competitionsStore.filter((c) => c.status !== "COMPLETED");
+  $: if (!joinTeamId && $teamsStore.length > 0) joinTeamId = teamId || $teamsStore[0].id;
+
+  async function handleJoinTournament() {
+    joinMessage = "";
+    joinError = "";
+    if (!joinCompId || !joinTeamId) {
+      joinError = "Pilih turnamen dan tim sekolah/klub terlebih dahulu.";
+      return;
+    }
+    isJoining = true;
+    const res = await registerCompetitionRosterApi({
+      competitionId: joinCompId,
+      teamId: joinTeamId,
+      jerseyNumber: Number(joinJersey),
+      schoolLevel: joinSchoolLevel || undefined,
+      supportingDocUrl: joinDocUrl.trim() || undefined,
+    });
+    isJoining = false;
+    if (!res.success) {
+      joinError = res.message || "Gagal mendaftar ke turnamen.";
+      return;
+    }
+    joinMessage = res.message || "Pendaftaran turnamen terkirim!";
+    joinDocUrl = "";
+    myRosters = await fetchMyCompetitionRostersApi();
+  }
 
   $: selectedTeam = $teamsStore.find((t) => t.id === teamId);
   $: ageCheck = validatePlayerAge(birthDate, selectedTeam?.ageCategory || player?.ageCategory || "U16");
@@ -107,6 +163,8 @@
       birthDate,
       jerseyNumber: Number(jerseyNumber),
       position,
+      schoolLevel: schoolLevel || undefined,
+      currentSchoolId: currentSchoolId || null,
       photoUrl: photoUrl.trim(),
       documentDriveUrl: documentDriveUrl.trim(),
       documentAkteUrl: documentAkteUrl.trim(),
@@ -254,6 +312,26 @@
             <label for="editJersey" class="block font-semibold text-teal-200 mb-1">No. Punggung</label>
             <input id="editJersey" type="number" min="1" max="99" bind:value={jerseyNumber} class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white" />
           </div>
+          <div>
+            <label for="editSchoolLevel" class="block font-semibold text-teal-200 mb-1">Jenjang Sekolah (SD → SMP → SMA)</label>
+            <select id="editSchoolLevel" bind:value={schoolLevel} class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white">
+              <option value="">-- Belum diisi --</option>
+              <option value="SD">SD / Sederajat</option>
+              <option value="SMP">SMP / Sederajat</option>
+              <option value="SMA">SMA / SMK / Sederajat</option>
+              <option value="KULIAH">Perguruan Tinggi</option>
+              <option value="UMUM">Umum</option>
+            </select>
+          </div>
+          <div>
+            <label for="editSchool" class="block font-semibold text-teal-200 mb-1">Sekolah Saat Ini</label>
+            <select id="editSchool" bind:value={currentSchoolId} class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white">
+              <option value="">-- Tidak dipilih --</option>
+              {#each schoolList as sch}
+                <option value={sch.id}>{sch.name}</option>
+              {/each}
+            </select>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-brand-500/15">
@@ -287,6 +365,92 @@
           {isSaving ? "Menyimpan..." : "Simpan Perubahan Profil"}
         </button>
       </form>
+
+      <!-- Gabung Turnamen Sekolah / Multi-Tim -->
+      <div class="pt-6 border-t border-brand-500/15 space-y-4">
+        <div>
+          <h2 class="text-base font-black text-white font-heading">Daftar Turnamen / Tim Sekolah</h2>
+          <p class="text-[11px] text-teal-200/70">
+            Ikut turnamen antar sekolah tanpa menghapus keanggotaan akademi asal Anda. Riwayat SD → SMP → SMA tercatat permanen.
+          </p>
+        </div>
+
+        {#if joinMessage}
+          <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-xs font-semibold">{joinMessage}</div>
+        {/if}
+        {#if joinError}
+          <div class="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-semibold">{joinError}</div>
+        {/if}
+
+        <form on:submit|preventDefault={handleJoinTournament} class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs p-4 rounded-2xl bg-navy-900/80 border border-brand-500/20">
+          <div>
+            <label for="joinComp" class="block font-semibold text-teal-200 mb-1">Turnamen *</label>
+            <select id="joinComp" bind:value={joinCompId} required class="w-full bg-navy-950 border border-brand-500/20 rounded-xl px-3 py-2 text-white">
+              {#each openCompetitions as comp}
+                <option value={comp.id}>{comp.title} ({comp.ageCategory}{comp.schoolLevel ? ` • ${comp.schoolLevel}` : ''})</option>
+              {/each}
+            </select>
+          </div>
+          <div>
+            <label for="joinTeam" class="block font-semibold text-teal-200 mb-1">Tim Sekolah / Klub yang Dibela *</label>
+            <select id="joinTeam" bind:value={joinTeamId} required class="w-full bg-navy-950 border border-brand-500/20 rounded-xl px-3 py-2 text-white">
+              {#each $teamsStore as t}
+                <option value={t.id}>{t.name} ({t.ageCategory})</option>
+              {/each}
+            </select>
+          </div>
+          <div>
+            <label for="joinLevel" class="block font-semibold text-teal-200 mb-1">Jenjang Saat Turnamen</label>
+            <select id="joinLevel" bind:value={joinSchoolLevel} class="w-full bg-navy-950 border border-brand-500/20 rounded-xl px-3 py-2 text-white">
+              <option value="">-- Sesuai Profil --</option>
+              <option value="SD">SD</option>
+              <option value="SMP">SMP</option>
+              <option value="SMA">SMA</option>
+              <option value="KULIAH">KULIAH</option>
+              <option value="UMUM">UMUM</option>
+            </select>
+          </div>
+          <div>
+            <label for="joinJersey" class="block font-semibold text-teal-200 mb-1">No. Punggung Turnamen</label>
+            <input id="joinJersey" type="number" min="1" max="99" bind:value={joinJersey} class="w-full bg-navy-950 border border-brand-500/20 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="joinDoc" class="block font-semibold text-teal-200 mb-1">Link Google Drive Kartu Pelajar / Surat Keterangan Sekolah</label>
+            <input id="joinDoc" type="url" bind:value={joinDocUrl} placeholder="https://drive.google.com/..." class="w-full bg-navy-950 border border-brand-500/20 rounded-xl px-3 py-2 text-white" />
+          </div>
+          <button
+            type="submit"
+            disabled={isJoining || openCompetitions.length === 0}
+            class="sm:col-span-2 py-2.5 rounded-xl bg-brand-500/20 hover:bg-brand-500/30 border border-brand-400/40 text-brand-200 font-black transition disabled:opacity-50"
+          >
+            {isJoining ? "Mengirim..." : "Ajukan Pendaftaran Turnamen"}
+          </button>
+        </form>
+
+        <!-- Riwayat Turnamen & Sekolah -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-black uppercase tracking-wider text-teal-300/80">Riwayat Turnamen & Jenjang Sekolah ({myRosters.length})</h3>
+          {#if myRosters.length === 0}
+            <p class="text-[11px] text-teal-300/50">Belum ada riwayat pendaftaran turnamen tambahan.</p>
+          {:else}
+            <div class="space-y-2">
+              {#each myRosters as r (r.id)}
+                <div class="p-3 rounded-xl bg-navy-900 border border-brand-500/15 flex flex-col sm:flex-row justify-between gap-2 text-xs">
+                  <div>
+                    <div class="font-bold text-white">{r.competitionTitle} <span class="text-teal-300/60 font-mono">({r.competitionSeason})</span></div>
+                    <div class="text-[11px] text-teal-200/70">
+                      {r.schoolName || r.teamName} • #{r.jerseyNumber} {r.schoolLevel ? `• Jenjang ${r.schoolLevel}` : ""}
+                    </div>
+                  </div>
+                  <span class="self-start px-2 py-0.5 rounded-full text-[10px] font-bold border {r.status === 'APPROVED' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : r.status === 'REJECTED' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-amber-500/20 text-amber-300 border-amber-500/30'}">
+                    {r.status}
+                  </span>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </div>
     {/if}
   </div>
 </div>

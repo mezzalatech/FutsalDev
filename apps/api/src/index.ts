@@ -20,6 +20,7 @@ import { organizerRoutes } from "./routes/organizers";
 import { competitionMemberRoutes } from "./routes/competition-members";
 import { userRoutes } from "./routes/users";
 import { transferRoutes } from "./routes/transfers";
+import { competitionRosterRoutes } from "./routes/competition-rosters";
 import { getUploadsDir } from "./middleware/auth";
 import { basename, join } from "path";
 
@@ -52,6 +53,7 @@ const app = new Elysia()
           { name: "CompetitionMembers", description: "Delegasi Hak Akses & Panitia Turnamen" },
           { name: "Users", description: "Manajemen akun pengguna dan RBAC (Superadmin)" },
           { name: "Transfers", description: "Pengajuan dan persetujuan mutasi atlet antar akademi" },
+          { name: "CompetitionRosters", description: "Pendaftaran pemain per turnamen (sekolah/klub & riwayat SD-SMP-SMA)" },
         ],
       },
     })
@@ -85,7 +87,8 @@ const app = new Elysia()
   .use(organizerRoutes)
   .use(competitionMemberRoutes)
   .use(userRoutes)
-  .use(transferRoutes);
+  .use(transferRoutes)
+  .use(competitionRosterRoutes);
 
 // shortcut: Vercel serverless uses ephemeral /tmp SQLite; attach Neon/Turso or Render Persistent Disk for durable production writes.
 if (process.env.VERCEL) {

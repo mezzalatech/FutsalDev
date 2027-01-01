@@ -65,6 +65,7 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
         city: body.city,
         province: body.province,
         logoUrl: body.logoUrl || "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80",
+        entityType: body.entityType || "ACADEMY",
         isVerified: body.isVerified ?? true,
       }).returning();
 
@@ -85,6 +86,7 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
         city: t.String(),
         province: t.String(),
         logoUrl: t.Optional(t.String()),
+        entityType: t.Optional(t.Union([t.Literal("ACADEMY"), t.Literal("SCHOOL"), t.Literal("CLUB")])),
         isVerified: t.Optional(t.Boolean()),
       }),
     }
@@ -103,13 +105,14 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
         city: body.city,
         province: body.province,
         logoUrl: body.logoUrl || null,
+        entityType: body.entityType || "ACADEMY",
         isVerified: false,
       }).returning();
 
       set.status = 201;
       return {
         success: true,
-        message: "Pendaftaran akademi berhasil diajukan, menunggu verifikasi pengurus.",
+        message: "Pendaftaran berhasil diajukan, menunggu verifikasi pengurus.",
         data: newAcademy[0],
       };
     },
@@ -123,6 +126,7 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
         city: t.String(),
         province: t.String(),
         logoUrl: t.Optional(t.String()),
+        entityType: t.Optional(t.Union([t.Literal("ACADEMY"), t.Literal("SCHOOL"), t.Literal("CLUB")])),
       }),
     }
   )

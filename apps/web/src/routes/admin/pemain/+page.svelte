@@ -11,8 +11,15 @@
   import DeletePlayerModal from "$lib/components/admin/DeletePlayerModal.svelte";
   import PlayerRadarModal from "$lib/components/PlayerRadarModal.svelte";
   import { playersStore, academiesStore, teamsStore } from "$lib/stores/futsal";
-  import { fetchPlayers, fetchAcademies, fetchTeams, deduplicatePlayersApi } from "$lib/api";
-  import type { Player } from "$lib/types";
+  import {
+    fetchPlayers,
+    fetchAcademies,
+    fetchTeams,
+    deduplicatePlayersApi,
+    fetchPendingCompetitionRostersApi,
+    verifyCompetitionRosterApi,
+  } from "$lib/api";
+  import type { Player, CompetitionRosterItem } from "$lib/types";
 
   export let data: any = undefined;
   export let params: any = undefined;
@@ -27,6 +34,18 @@
   let showImportModal = false;
   let isDeduplicating = false;
   let deduplicateNotice = "";
+  let tournamentRosters: CompetitionRosterItem[] = [];
+
+  async function loadTournamentRosters() {
+    tournamentRosters = await fetchPendingCompetitionRostersApi();
+  }
+
+  async function handleVerifyRoster(id: string, status: "APPROVED" | "REJECTED") {
+    const res = await verifyCompetitionRosterApi(id, status);
+    if (res.success) {
+      await loadTournamentRosters();
+    }
+  }
 
   onMount(async () => {
     try {
@@ -38,6 +57,7 @@
       if (pls?.length) playersStore.set(pls);
       if (acads?.length) academiesStore.set(acads);
       if (tms?.length) teamsStore.set(tms);
+      await loadTournamentRosters();
     } catch {
       // offline fallback
     }
@@ -268,6 +288,60 @@
     onKta={handleOpenKta}
     onRadar={handleOpenRadar}
   />
+
+  <!-- Verifikasi Roster Turnamen Sekolah / Multi-Tim -->
+  {#if tournamentRosters.length > 0}
+    <div class="glass-panel rounded-3xl p-5 border border-brand-500/20 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-black text-white font-heading">Verifikasi Roster Turnamen Sekolah / Multi-Tim</h3>
+          <p class="text-[11px] text-teal-200/70">Persetujuan pemain per turnamen (riwayat SD → SMP → SMA tanpa menduplikasi profil).</p>
+        </div>
+        <button type="button" on:click={loadTournamentRosters} class="px-3 py-1 rounded-lg bg-navy-900 border border-brand-500/20 text-[11px] text-teal-200 font-bold">
+          Muat Ulang
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="text-[10px] uppercase text-teal-300/70 border-b border-brand-500/15">
+            <tr>
+              <th class="py-2 pr-3">Pemain</th>
+              <th class="py-2 pr-3">Turnamen</th>
+              <th class="py-2 pr-3">Tim / Sekolah</th>
+              <th class="py-2 pr-3">Jenjang</th>
+              <th class="py-2 pr-3">Status</th>
+              <th class="py-2 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-brand-500/10">
+            {#each tournamentRosters as r (r.id)}
+              <tr>
+                <td class="py-2.5 pr-3">
+                  <div class="font-bold text-white">{r.playerName}</div>
+                  <div class="text-[10px] text-teal-300/60 font-mono">#{r.jerseyNumber} {r.playerNisn ? `• ${r.playerNisn}` : ""}</div>
+                </td>
+                <td class="py-2.5 pr-3 text-teal-100">{r.competitionTitle}</td>
+                <td class="py-2.5 pr-3 text-teal-100">{r.schoolName || r.teamName}</td>
+                <td class="py-2.5 pr-3 font-mono text-amber-300">{r.schoolLevel || "-"}</td>
+                <td class="py-2.5 pr-3">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border {r.status === 'APPROVED' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : r.status === 'REJECTED' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-amber-500/20 text-amber-300 border-amber-500/30'}">
+                    {r.status}
+                  </span>
+                </td>
+                <td class="py-2.5 text-right space-x-1.5">
+                  {#if r.supportingDocUrl}
+                    <a href={r.supportingDocUrl} target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-navy-900 border border-brand-500/20 text-brand-300 font-bold">Bukti</a>
+                  {/if}
+                  <button type="button" on:click={() => handleVerifyRoster(r.id, "APPROVED")} class="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold">Setujui</button>
+                  <button type="button" on:click={() => handleVerifyRoster(r.id, "REJECTED")} class="px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 font-bold">Tolak</button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {/if}
 
   <!-- Import Spreadsheet Modal (Image 2) -->
   {#if showImportModal}

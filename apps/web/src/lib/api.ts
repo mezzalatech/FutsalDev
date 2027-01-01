@@ -1,7 +1,7 @@
 import { writable } from "svelte/store";
 import { env } from "$env/dynamic/public";
 import { normalizeApiUrls } from "./api-config";
-import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, Organizer, CompetitionMember, PlayerTransfer } from "./types";
+import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, Organizer, CompetitionMember, PlayerTransfer, SchoolLevel, CompetitionRosterItem } from "./types";
 import { mockMatches, mockStandings, mockTopScorers, mockArticles, mockAcademies, mockPlayers, mockTeams, mockCompetitions, mockVenues } from "./mock-data";
 
 const urls = normalizeApiUrls(env.PUBLIC_API_URL);
@@ -1113,6 +1113,8 @@ export async function registerPlayerAccountApi(payload: {
   birthDate: string;
   jerseyNumber: number;
   position: "GK" | "ANCHOR" | "FLANK" | "PIVOT";
+  schoolLevel?: SchoolLevel;
+  currentSchoolId?: string;
   photoUrl?: string;
   documentDriveUrl?: string;
   documentAkteUrl?: string;
@@ -1150,18 +1152,78 @@ export async function updateMyPlayerProfileApi(
     birthDate: string;
     jerseyNumber: number;
     position: "GK" | "ANCHOR" | "FLANK" | "PIVOT";
+    schoolLevel: SchoolLevel;
+    currentSchoolId: string | null;
     photoUrl: string;
     documentDriveUrl: string;
     documentAkteUrl: string;
     documentKkUrl: string;
     documentNisnUrl: string;
   }>
-): Promise<{ success: boolean; data?: Player & { ageCategory?: string }; message?: string }> {
+): Promise<{ success: boolean; data?: Player & { ageCategory?: string; currentSchoolName?: string | null }; message?: string }> {
   try {
     const res = await apiFetch(`${API_BASE}/players/me`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+// COMPETITION ROSTERS API (Turnamen Sekolah & Riwayat SD -> SMP -> SMA)
+export async function fetchMyCompetitionRostersApi(): Promise<CompetitionRosterItem[]> {
+  try {
+    const res = await apiFetch(`${API_BASE}/competition-rosters/me`);
+    const json = await res.json();
+    return json.success && Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchPendingCompetitionRostersApi(): Promise<CompetitionRosterItem[]> {
+  try {
+    const res = await apiFetch(`${API_BASE}/competition-rosters/pending`);
+    const json = await res.json();
+    return json.success && Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function registerCompetitionRosterApi(payload: {
+  competitionId: string;
+  teamId: string;
+  jerseyNumber?: number;
+  schoolLevel?: SchoolLevel;
+  supportingDocUrl?: string;
+  notes?: string;
+}): Promise<{ success: boolean; data?: CompetitionRosterItem; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/competition-rosters`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+export async function verifyCompetitionRosterApi(
+  id: string,
+  status: "PENDING" | "APPROVED" | "REJECTED",
+  notes?: string
+): Promise<{ success: boolean; data?: CompetitionRosterItem; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/competition-rosters/${id}/verify`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, notes }),
     });
     return await res.json();
   } catch {

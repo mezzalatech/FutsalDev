@@ -1,4 +1,6 @@
-export type Role = "SUPERADMIN" | "ORGANIZER_ADMIN" | "OPERATOR" | "ACADEMY_ADMIN";
+export type Role = "SUPERADMIN" | "ORGANIZER_ADMIN" | "OPERATOR" | "ACADEMY_ADMIN" | "PLAYER";
+export type EntityType = "ACADEMY" | "SCHOOL" | "CLUB";
+export type SchoolLevel = "SD" | "SMP" | "SMA" | "KULIAH" | "UMUM";
 
 export type AgeCategory = string;
 
@@ -146,6 +148,7 @@ export interface Academy {
   city: string;
   province: string;
   logoUrl: string;
+  entityType?: EntityType;
   isVerified: boolean;
   totalTeams?: number;
   totalPlayers?: number;
@@ -191,6 +194,8 @@ export interface Player {
   documentAkteUrl?: string;
   documentKkUrl?: string;
   documentNisnUrl?: string;
+  schoolLevel?: SchoolLevel | null;
+  currentSchoolId?: string | null;
   verificationStatus: "PENDING" | "APPROVED" | "REJECTED";
   verificationNotes?: string;
   transferStatus?: TransferStatus;
@@ -254,6 +259,7 @@ export interface Competition {
   title: string;
   season: string;
   ageCategory: AgeCategory;
+  schoolLevel?: SchoolLevel | null;
   competitionType?: "AAFI_LEAGUE" | "OPEN_TOURNAMENT" | "FESTIVAL" | "CUP" | string;
   isOfficialAafi?: boolean;
   format: CompetitionFormat;
@@ -439,5 +445,28 @@ export interface PlayerTransfer {
   transferDate: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
   notes?: string;
+}
+
+export interface CompetitionRosterItem {
+  id: string;
+  competitionId: string;
+  competitionTitle?: string;
+  competitionSeason?: string;
+  competitionAgeCategory?: string;
+  competitionSchoolLevel?: SchoolLevel | null;
+  teamId: string;
+  teamName?: string;
+  schoolName?: string;
+  entityType?: EntityType;
+  playerId: string;
+  playerName?: string;
+  playerNisn?: string | null;
+  playerBirthDate?: string;
+  jerseyNumber: number;
+  schoolLevel?: SchoolLevel | null;
+  supportingDocUrl?: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  notes?: string | null;
+  createdAt?: string;
 }
 

@@ -4,6 +4,8 @@ import { db, players, teams } from "../db";
 import { eq, desc } from "drizzle-orm";
 import { getJwtSecret, requireRole } from "../middleware/auth";
 
+const SCHOOL_RANK: Record<string, number> = { SD: 1, SMP: 2, SMA: 3, KULIAH: 4, UMUM: 5 };
+
 export function isValidAssetUrl(value: string | undefined | null, allowWebpData = false): boolean {
   if (!value) return true;
   const trimmed = value.trim();
@@ -95,8 +97,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
     }
 
     const team = await db.query.teams.findFirst({ where: eq(teams.id, player.teamId) });
-    const acad = team
-      ? (await db.query.academies.findMany()).find((a) => a.id === team.academyId)
+    const allAcads = await db.query.academies.findMany();
+    const acad = team ? allAcads.find((a) => a.id === team.academyId) : undefined;
+    const currentSchool = player.currentSchoolId
+      ? allAcads.find((a) => a.id === player.currentSchoolId)
       : undefined;
 
     return {
@@ -106,6 +110,7 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
         teamName: team?.name || "Tim Futsal",
         ageCategory: team?.ageCategory || "U16",
         academyName: acad?.name || "Akademi Futsal",
+        currentSchoolName: currentSchool?.name || null,
       },
     };
   })
@@ -155,6 +160,20 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
         }
       }
 
+      // Block players from downgrading their own school level (e.g. SMA -> SMP)
+      if (
+        body.schoolLevel !== undefined &&
+        existing.schoolLevel &&
+        SCHOOL_RANK[body.schoolLevel] < SCHOOL_RANK[existing.schoolLevel]
+      ) {
+        set.status = 400;
+        return {
+          success: false,
+          error: "SCHOOL_LEVEL_DOWNGRADE",
+          message: `Jenjang sekolah tidak dapat diturunkan dari ${existing.schoolLevel} ke ${body.schoolLevel}. Hubungi Superadmin jika ada kesalahan data.`,
+        };
+      }
+
       const updateData: Record<string, any> = {};
       if (body.fullName !== undefined) updateData.fullName = body.fullName.trim();
       if (body.nickname !== undefined) updateData.nickname = body.nickname?.trim() || null;
@@ -164,19 +183,23 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
       if (body.jerseyNumber !== undefined) updateData.jerseyNumber = Number(body.jerseyNumber);
       if (body.position !== undefined) updateData.position = body.position;
       if (body.teamId !== undefined) updateData.teamId = body.teamId;
+      if (body.schoolLevel !== undefined) updateData.schoolLevel = body.schoolLevel;
+      if (body.currentSchoolId !== undefined) updateData.currentSchoolId = body.currentSchoolId || null;
       if (body.photoUrl !== undefined) updateData.photoUrl = body.photoUrl?.trim() || null;
       if (body.documentDriveUrl !== undefined) updateData.documentDriveUrl = body.documentDriveUrl?.trim() || null;
       if (body.documentAkteUrl !== undefined) updateData.documentAkteUrl = body.documentAkteUrl?.trim() || null;
       if (body.documentKkUrl !== undefined) updateData.documentKkUrl = body.documentKkUrl?.trim() || null;
       if (body.documentNisnUrl !== undefined) updateData.documentNisnUrl = body.documentNisnUrl?.trim() || null;
 
-      // Identity/document edits after approval require admin re-verification
+      // Identity/document/school edits after approval require admin re-verification
       const identityChanged =
         (body.fullName !== undefined && body.fullName.trim() !== existing.fullName) ||
         (body.birthDate !== undefined && body.birthDate.trim() !== existing.birthDate) ||
         (body.birthPlace !== undefined && body.birthPlace.trim() !== existing.birthPlace) ||
         (body.nisn !== undefined && (body.nisn?.trim() || null) !== (existing.nisn || null)) ||
         (body.teamId !== undefined && body.teamId !== existing.teamId) ||
+        (body.schoolLevel !== undefined && body.schoolLevel !== existing.schoolLevel) ||
+        (body.currentSchoolId !== undefined && (body.currentSchoolId || null) !== (existing.currentSchoolId || null)) ||
         (body.documentDriveUrl !== undefined && (body.documentDriveUrl?.trim() || null) !== (existing.documentDriveUrl || null)) ||
         (body.documentAkteUrl !== undefined && (body.documentAkteUrl?.trim() || null) !== (existing.documentAkteUrl || null)) ||
         (body.documentKkUrl !== undefined && (body.documentKkUrl?.trim() || null) !== (existing.documentKkUrl || null)) ||
@@ -218,6 +241,8 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
         birthDate: t.Optional(t.String()),
         jerseyNumber: t.Optional(t.Number()),
         position: t.Optional(t.Union([t.Literal("GK"), t.Literal("ANCHOR"), t.Literal("FLANK"), t.Literal("PIVOT")])),
+        schoolLevel: t.Optional(t.Union([t.Literal("SD"), t.Literal("SMP"), t.Literal("SMA"), t.Literal("KULIAH"), t.Literal("UMUM")])),
+        currentSchoolId: t.Optional(t.Union([t.String(), t.Null()])),
         photoUrl: t.Optional(t.String()),
         documentDriveUrl: t.Optional(t.String()),
         documentAkteUrl: t.Optional(t.String()),
@@ -639,6 +664,8 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
         birthDate: t.Optional(t.String()),
         jerseyNumber: t.Optional(t.Number()),
         position: t.Optional(t.Union([t.Literal("GK"), t.Literal("ANCHOR"), t.Literal("FLANK"), t.Literal("PIVOT")])),
+        schoolLevel: t.Optional(t.Union([t.Literal("SD"), t.Literal("SMP"), t.Literal("SMA"), t.Literal("KULIAH"), t.Literal("UMUM")])),
+        currentSchoolId: t.Optional(t.Union([t.String(), t.Null()])),
         photoUrl: t.Optional(t.String()),
         documentDriveUrl: t.Optional(t.String()),
         documentAkteUrl: t.Optional(t.String()),

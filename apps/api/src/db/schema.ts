@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
 // 1. USERS & ROLES
@@ -42,6 +42,7 @@ export const academies = sqliteTable("academies", {
   city: text("city").notNull(),
   province: text("province").notNull(),
   logoUrl: text("logo_url"),
+  entityType: text("entity_type", { enum: ["ACADEMY", "SCHOOL", "CLUB"] }).default("ACADEMY").notNull(),
   isVerified: integer("is_verified", { mode: "boolean" }).default(false).notNull(),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -73,6 +74,8 @@ export const players = sqliteTable("players", {
   documentAkteUrl: text("document_akte_url"),
   documentKkUrl: text("document_kk_url"),
   documentNisnUrl: text("document_nisn_url"),
+  schoolLevel: text("school_level", { enum: ["SD", "SMP", "SMA", "KULIAH", "UMUM"] }),
+  currentSchoolId: text("current_school_id"),
   verificationStatus: text("verification_status", { enum: ["PENDING", "APPROVED", "REJECTED"] }).default("PENDING").notNull(),
   verificationNotes: text("verification_notes"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -85,6 +88,7 @@ export const competitions = sqliteTable("competitions", {
   title: text("title").notNull(), // Contoh: Liga AAFI Regional Jabodetabek 2026
   season: text("season").notNull(), // Contoh: 2026
   ageCategory: text("age_category").notNull(), // U10, U12, U14, U16, U18, SENIOR, OPEN
+  schoolLevel: text("school_level", { enum: ["SD", "SMP", "SMA", "KULIAH", "UMUM"] }),
   competitionType: text("competition_type", { enum: ["AAFI_LEAGUE", "OPEN_TOURNAMENT", "FESTIVAL", "CUP"] }).default("AAFI_LEAGUE"),
   isOfficialAafi: integer("is_official_aafi", { mode: "boolean" }).default(true),
   format: text("format").default("LEAGUE_SINGLE_ROUND").notNull(),
@@ -294,3 +298,23 @@ export const playerTransfers = sqliteTable("player_transfers", {
   notes: text("notes"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
+
+// 17. COMPETITION ROSTERS (Pendaftaran Pemain per Turnamen — mendukung multi-tim & riwayat SD -> SMP -> SMA)
+export const competitionRosters = sqliteTable(
+  "competition_rosters",
+  {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    competitionId: text("competition_id").references(() => competitions.id, { onDelete: "cascade" }).notNull(),
+    teamId: text("team_id").references(() => teams.id).notNull(),
+    playerId: text("player_id").references(() => players.id).notNull(),
+    jerseyNumber: integer("jersey_number").notNull(),
+    schoolLevel: text("school_level", { enum: ["SD", "SMP", "SMA", "KULIAH", "UMUM"] }),
+    supportingDocUrl: text("supporting_doc_url"),
+    status: text("status", { enum: ["PENDING", "APPROVED", "REJECTED"] }).default("PENDING").notNull(),
+    notes: text("notes"),
+    createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  },
+  (table) => ({
+    uniqueCompPlayer: uniqueIndex("uniq_competition_player").on(table.competitionId, table.playerId),
+  })
+);

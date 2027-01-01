@@ -6,7 +6,8 @@ import { userRoutes } from "../routes/users";
 import { transferRoutes } from "../routes/transfers";
 import { competitionRoutes } from "../routes/competitions";
 import { playerRoutes } from "../routes/players";
-import { db, standings, competitions, teams, academies, players, users } from "../db";
+import { competitionRosterRoutes, canProgressSchoolLevel } from "../routes/competition-rosters";
+import { db, standings, competitions, teams, academies, players, users, competitionRosters } from "../db";
 import { and, eq } from "drizzle-orm";
 
 describe("API Auth, RBAC, Transfers & Standings Isolation Tests", () => {
@@ -310,6 +311,189 @@ describe("API Auth, RBAC, Transfers & Standings Isolation Tests", () => {
     } finally {
       if (createdUserId) await db.delete(users).where(eq(users.id, createdUserId));
       if (createdPlayerId) await db.delete(players).where(eq(players.id, createdPlayerId));
+    }
+  });
+
+  it("supports school tournaments, prevents double-team per competition, enforces SD->SMP->SMA progression, and preserves history", async () => {
+    expect(canProgressSchoolLevel("SD", "SMP")).toBe(true);
+    expect(canProgressSchoolLevel("SMP", "SMA")).toBe(true);
+    expect(canProgressSchoolLevel("SMA", "SMP")).toBe(false);
+    expect(canProgressSchoolLevel("SMP", "SD")).toBe(false);
+
+    const app = new Elysia()
+      .use(authRoutes)
+      .use(playerRoutes)
+      .use(competitionRosterRoutes);
+
+    const ts = Date.now();
+    const smpAcadId = `test-sch-smp-${ts}`;
+    const smaAcadId = `test-sch-sma-${ts}`;
+    const smpTeamId = `test-tm-smp-${ts}`;
+    const smaTeamId = `test-tm-sma-${ts}`;
+    const compSmpId = `test-comp-smp-${ts}`;
+    const compSmaId = `test-comp-sma-${ts}`;
+    const email = `student-${ts}@paser.dev`;
+
+    let createdUserId = "";
+    let createdPlayerId = "";
+
+    await db.insert(academies).values([
+      { id: smpAcadId, name: "SMPN Test 1", slug: `smpn-test-${ts}`, ownerName: "Pembina", phone: "0812", email: "smp@test.dev", address: "Addr", city: "Paser", province: "Kaltim", entityType: "SCHOOL" },
+      { id: smaAcadId, name: "SMAN Test 1", slug: `sman-test-${ts}`, ownerName: "Pembina", phone: "0812", email: "sma@test.dev", address: "Addr", city: "Paser", province: "Kaltim", entityType: "SCHOOL" },
+    ]);
+    await db.insert(teams).values([
+      { id: smpTeamId, academyId: smpAcadId, name: "SMPN Test 1", ageCategory: "U16", headCoach: "Guru" },
+      { id: smaTeamId, academyId: smaAcadId, name: "SMAN Test 1", ageCategory: "U18", headCoach: "Guru" },
+    ]);
+    await db.insert(competitions).values([
+      { id: compSmpId, title: "Piala SMP Test", season: "2026", ageCategory: "U16", schoolLevel: "SMP", status: "REGISTRATION_OPEN" },
+      { id: compSmaId, title: "Piala SMA Test", season: "2029", ageCategory: "U18", schoolLevel: "SMA", status: "REGISTRATION_OPEN" },
+    ]);
+
+    try {
+      // 1. Register player currently at SMP
+      const regRes = await app.handle(
+        new Request("http://localhost/api/auth/register-player", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            password: "StudentPassword123!",
+            teamId: smpTeamId,
+            fullName: "Siswa Berprestasi",
+            nisn: `88${ts.toString().slice(-8)}`,
+            birthPlace: "Paser",
+            birthDate: "2011-03-01",
+            jerseyNumber: 7,
+            position: "FLANK",
+            schoolLevel: "SMP",
+            currentSchoolId: smpAcadId,
+          }),
+        })
+      );
+      expect(regRes.status).toBe(201);
+      const regJson = (await regRes.json()) as any;
+      createdUserId = regJson.data.user.id;
+      createdPlayerId = regJson.data.player.id;
+      const pHeaders = { Authorization: `Bearer ${regJson.data.token}`, "Content-Type": "application/json" };
+
+      // 2. Join SMP tournament -> 201 PENDING
+      const joinSmp = await app.handle(
+        new Request("http://localhost/api/competition-rosters", {
+          method: "POST",
+          headers: pHeaders,
+          body: JSON.stringify({
+            competitionId: compSmpId,
+            teamId: smpTeamId,
+            jerseyNumber: 10,
+            schoolLevel: "SMP",
+            supportingDocUrl: "https://drive.google.com/file/d/smp-card",
+          }),
+        })
+      );
+      expect(joinSmp.status).toBe(201);
+      const smpRosterId = ((await joinSmp.json()) as any).data.id;
+
+      // 3. Cannot join SAME tournament again for another team/school -> 409
+      const doubleJoin = await app.handle(
+        new Request("http://localhost/api/competition-rosters", {
+          method: "POST",
+          headers: pHeaders,
+          body: JSON.stringify({
+            competitionId: compSmpId,
+            teamId: smaTeamId,
+            jerseyNumber: 8,
+            schoolLevel: "SMP",
+          }),
+        })
+      );
+      expect(doubleJoin.status).toBe(409);
+
+      // 4. Cannot downgrade SMP -> SD -> 400
+      const downgrade = await app.handle(
+        new Request("http://localhost/api/players/me", {
+          method: "PATCH",
+          headers: pHeaders,
+          body: JSON.stringify({ schoolLevel: "SD" }),
+        })
+      );
+      expect(downgrade.status).toBe(400);
+
+      // 5. Superadmin approves SMP roster, player upgrades SMP -> SMA, joins SMA tournament
+      const adminLogin = await app.handle(
+        new Request("http://localhost/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: "admin@paserfutsal.dev",
+            password: process.env.SUPERADMIN_PASSWORD || "AdminPaser2026!",
+          }),
+        })
+      );
+      const adminToken = ((await adminLogin.json()) as any).data.token;
+
+      const selfVerifyRoster = await app.handle(
+        new Request(`http://localhost/api/competition-rosters/${smpRosterId}/verify`, {
+          method: "PATCH",
+          headers: pHeaders,
+          body: JSON.stringify({ status: "APPROVED" }),
+        })
+      );
+      expect(selfVerifyRoster.status).toBe(403);
+
+      const adminVerifyRoster = await app.handle(
+        new Request(`http://localhost/api/competition-rosters/${smpRosterId}/verify`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "APPROVED" }),
+        })
+      );
+      expect(adminVerifyRoster.status).toBe(200);
+
+      const upgrade = await app.handle(
+        new Request("http://localhost/api/players/me", {
+          method: "PATCH",
+          headers: pHeaders,
+          body: JSON.stringify({ schoolLevel: "SMA", currentSchoolId: smaAcadId }),
+        })
+      );
+      expect(upgrade.status).toBe(200);
+
+      const joinSma = await app.handle(
+        new Request("http://localhost/api/competition-rosters", {
+          method: "POST",
+          headers: pHeaders,
+          body: JSON.stringify({
+            competitionId: compSmaId,
+            teamId: smaTeamId,
+            jerseyNumber: 14,
+            schoolLevel: "SMA",
+            supportingDocUrl: "https://drive.google.com/file/d/sma-card",
+          }),
+        })
+      );
+      expect(joinSma.status).toBe(201);
+
+      // 6. Both SMP (APPROVED) and SMA (PENDING) history entries remain intact
+      const historyRes = await app.handle(
+        new Request("http://localhost/api/competition-rosters/me", { headers: pHeaders })
+      );
+      const historyJson = (await historyRes.json()) as any;
+      expect(historyJson.data.length).toBe(2);
+      const levels = historyJson.data.map((r: any) => r.schoolLevel).sort();
+      expect(levels).toEqual(["SMA", "SMP"]);
+    } finally {
+      if (createdPlayerId) {
+        await db.delete(competitionRosters).where(eq(competitionRosters.playerId, createdPlayerId));
+      }
+      if (createdUserId) await db.delete(users).where(eq(users.id, createdUserId));
+      if (createdPlayerId) await db.delete(players).where(eq(players.id, createdPlayerId));
+      await db.delete(competitions).where(eq(competitions.id, compSmpId));
+      await db.delete(competitions).where(eq(competitions.id, compSmaId));
+      await db.delete(teams).where(eq(teams.id, smpTeamId));
+      await db.delete(teams).where(eq(teams.id, smaTeamId));
+      await db.delete(academies).where(eq(academies.id, smpAcadId));
+      await db.delete(academies).where(eq(academies.id, smaAcadId));
     }
   });
 });

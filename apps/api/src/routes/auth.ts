@@ -272,6 +272,8 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
           documentAkteUrl: body.documentAkteUrl?.trim() || null,
           documentKkUrl: body.documentKkUrl?.trim() || null,
           documentNisnUrl: body.documentNisnUrl?.trim() || null,
+          schoolLevel: body.schoolLevel || null,
+          currentSchoolId: body.currentSchoolId || null,
           verificationStatus: "PENDING",
           verificationNotes: "Registrasi mandiri oleh pemain — menunggu verifikasi admin/panpel.",
         })
@@ -349,6 +351,8 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
         birthDate: t.String(),
         jerseyNumber: t.Number(),
         position: t.Union([t.Literal("GK"), t.Literal("ANCHOR"), t.Literal("FLANK"), t.Literal("PIVOT")]),
+        schoolLevel: t.Optional(t.Union([t.Literal("SD"), t.Literal("SMP"), t.Literal("SMA"), t.Literal("KULIAH"), t.Literal("UMUM")])),
+        currentSchoolId: t.Optional(t.String()),
         photoUrl: t.Optional(t.String()),
         documentDriveUrl: t.Optional(t.String()),
         documentAkteUrl: t.Optional(t.String()),
