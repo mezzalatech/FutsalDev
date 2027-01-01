@@ -1,6 +1,8 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, players, teams } from "../db";
 import { eq, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export function checkAgeEligibility(birthDateStr: string, ageCategory: string, seasonYear = 2026) {
   if (!birthDateStr) {
@@ -38,6 +40,7 @@ export function checkAgeEligibility(birthDateStr: string, ageCategory: string, s
 }
 
 export const playerRoutes = new Elysia({ prefix: "/api/players" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     try {
       const list = await db.query.players.findMany({
@@ -78,7 +81,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "ACADEMY_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         let teamCategory = "U16";
         let targetTeamId = body.teamId;
@@ -174,7 +180,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
   )
   .post(
     "/bulk",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const { items } = body;
         if (!items || !Array.isArray(items) || items.length === 0) {
@@ -363,7 +372,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
       }),
     }
   )
-  .post("/deduplicate", async ({ set }) => {
+  .post("/deduplicate", async ({ headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       const allPlayers = await db.query.players.findMany();
       const seenMap = new Map<string, typeof allPlayers[0]>();
@@ -402,7 +414,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
   })
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "ACADEMY_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const updateData: Record<string, any> = {};
         if (body.fullName !== undefined) updateData.fullName = body.fullName;
@@ -470,7 +485,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
   )
   .patch(
     "/:id/verify",
-    async ({ params, body }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const updated = await db
           .update(players)
@@ -492,7 +510,10 @@ export const playerRoutes = new Elysia({ prefix: "/api/players" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       await db.delete(players).where(eq(players.id, params.id));
       return { success: true, message: "Pemain berhasil dihapus" };

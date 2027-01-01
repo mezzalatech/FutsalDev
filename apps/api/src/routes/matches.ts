@@ -1,7 +1,9 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, matches, matchEvents, standings, teams, players, competitions } from "../db";
-import { eq, desc, sql, inArray } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 import { checkAgeEligibility } from "./players";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 // Helper to recalculate standings for a competition
 async function recalculateStandings(competitionId: string) {
@@ -65,10 +67,10 @@ async function recalculateStandings(competitionId: string) {
     }
   }
 
-  // Update standings table
+  // Update standings table scoped by (competitionId, teamId)
   for (const [teamId, stats] of statsMap.entries()) {
     const existing = await db.query.standings.findFirst({
-      where: eq(standings.teamId, teamId),
+      where: and(eq(standings.competitionId, competitionId), eq(standings.teamId, teamId)),
     });
 
     if (existing) {
@@ -84,6 +86,7 @@ async function recalculateStandings(competitionId: string) {
 }
 
 export const matchRoutes = new Elysia({ prefix: "/api/matches" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     const list = await db.query.matches.findMany({
       orderBy: [desc(matches.matchDate)],
@@ -103,10 +106,9 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
 
     // 1. Check for and purge orphan matches whose competition was deleted
     const validCompIds = new Set(allCompetitions.map(c => c.id));
-    const validCompTitles = new Set(allCompetitions.map(c => c.title));
-    const orphanMatches = (allCompetitions.length > 0) ? list.filter(m => 
-      m.competitionId && !validCompIds.has(m.competitionId) && (!m.competitionTitle || !validCompTitles.has(m.competitionTitle))
-    ) : [];
+    const orphanMatches = (allCompetitions.length > 0)
+      ? list.filter(m => m.competitionId && !validCompIds.has(m.competitionId))
+      : [];
 
     if (orphanMatches.length > 0) {
       const orphanIds = orphanMatches.map(m => m.id);
@@ -126,7 +128,7 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
       const awayT = teamMap.get(m.awayTeamId);
       const homeA = homeT ? acadMap.get(homeT.academyId) : undefined;
       const awayA = awayT ? acadMap.get(awayT.academyId) : undefined;
-      const comp = compMap.get(m.competitionId) || allCompetitions.find(c => c.title === m.competitionTitle);
+      const comp = compMap.get(m.competitionId);
 
       const events = allEvents
         .filter(e => e.matchId === m.id)
@@ -167,7 +169,10 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+      if ("error" in auth) return auth.error;
+
       const newId = body.id || `match-${Date.now()}`;
       const newMatch = {
         id: newId,
@@ -207,7 +212,10 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
   )
   .put(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+      if ("error" in auth) return auth.error;
+
       const match = await db.query.matches.findFirst({
         where: eq(matches.id, params.id),
       });
@@ -255,7 +263,10 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+    if ("error" in auth) return auth.error;
+
     const match = await db.query.matches.findFirst({
       where: eq(matches.id, params.id),
     });
@@ -284,7 +295,10 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
   })
   .patch(
     "/:id/score",
-    async ({ params, body }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+      if ("error" in auth) return auth.error;
+
       const updated = await db
         .update(matches)
         .set({
@@ -313,7 +327,10 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
   )
   .post(
     "/:id/events",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+      if ("error" in auth) return auth.error;
+
       const match = await db.query.matches.findFirst({
         where: eq(matches.id, params.id),
       });
@@ -390,7 +407,10 @@ export const matchRoutes = new Elysia({ prefix: "/api/matches" })
   })
   .post(
     "/:id/dsp",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR", "ACADEMY_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       const match = await db.query.matches.findFirst({
         where: eq(matches.id, params.id),
       });

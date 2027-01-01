@@ -18,6 +18,10 @@ import { venueRoutes } from "./routes/venues";
 import { proxyRoutes } from "./routes/proxy";
 import { organizerRoutes } from "./routes/organizers";
 import { competitionMemberRoutes } from "./routes/competition-members";
+import { userRoutes } from "./routes/users";
+import { transferRoutes } from "./routes/transfers";
+import { getUploadsDir } from "./middleware/auth";
+import { basename, join } from "path";
 
 const app = new Elysia()
   .use(cors())
@@ -46,6 +50,8 @@ const app = new Elysia()
           { name: "Venues", description: "Database venue lapangan, koordinat GPS, dan dimensi ukuran" },
           { name: "Organizers", description: "Manajemen Event Organizer (EO) & Penyelenggara Turnamen" },
           { name: "CompetitionMembers", description: "Delegasi Hak Akses & Panitia Turnamen" },
+          { name: "Users", description: "Manajemen akun pengguna dan RBAC (Superadmin)" },
+          { name: "Transfers", description: "Pengajuan dan persetujuan mutasi atlet antar akademi" },
         ],
       },
     })
@@ -56,10 +62,10 @@ const app = new Elysia()
     version: "1.0.0",
     docs: "/swagger",
   }))
-  .get("/uploads/*", ({ params, set }) => {
-    const filePath = `${process.cwd()}/public/uploads/${params["*"]}`;
-    const file = Bun.file(filePath);
-    return file;
+  .get("/uploads/*", ({ params }) => {
+    const safeName = basename(params["*"]);
+    const filePath = join(getUploadsDir(), safeName);
+    return Bun.file(filePath);
   })
   .use(authRoutes)
   .use(academyRoutes)
@@ -78,7 +84,12 @@ const app = new Elysia()
   .use(venueRoutes)
   .use(organizerRoutes)
   .use(competitionMemberRoutes)
-  .listen(process.env.API_PORT || 3001);
+  .use(userRoutes)
+  .use(transferRoutes)
+  .listen({
+    port: Number(process.env.PORT || process.env.API_PORT || 3001),
+    hostname: "0.0.0.0",
+  });
 
 
 

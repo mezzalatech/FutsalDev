@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import { articlesStore } from "$lib/stores/futsal";
   import type { Article } from "$lib/types";
 
@@ -55,7 +56,7 @@
 
     // 2. Persist to Backend API
     try {
-      await fetch("http://localhost:3001/api/articles", {
+      await apiFetch(`${API_BASE}/articles`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -84,7 +85,7 @@
     articlesStore.update(list => list.map(a => {
       if (a.id === id) {
         const nextState = !a.isPublished;
-        fetch(`http://localhost:3001/api/articles/${id}`, {
+        apiFetch(`${API_BASE}/articles/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ isPublished: nextState }),
@@ -98,7 +99,7 @@
   function deleteArticle(id: string) {
     if (confirm("Apakah Anda yakin ingin menghapus artikel ini?")) {
       articlesStore.update(list => list.filter(a => a.id !== id));
-      fetch(`http://localhost:3001/api/articles/${id}`, { method: "DELETE" }).catch(() => {});
+      apiFetch(`${API_BASE}/articles/${id}`, { method: "DELETE" }).catch(() => {});
     }
   }
 </script>

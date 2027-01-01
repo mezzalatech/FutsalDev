@@ -1,9 +1,12 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db } from "../db";
 import { officers } from "../db/schema";
 import { eq, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const officerRoutes = new Elysia({ prefix: "/api/officers" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     try {
       const list = await db.select().from(officers).orderBy(desc(officers.createdAt));
@@ -76,7 +79,10 @@ export const officerRoutes = new Elysia({ prefix: "/api/officers" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const insertId = body.id || crypto.randomUUID();
         const newOfficer = {
@@ -121,7 +127,10 @@ export const officerRoutes = new Elysia({ prefix: "/api/officers" })
   )
   .put(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const updateData: any = {};
         if (body.name !== undefined) updateData.name = body.name;
@@ -161,7 +170,10 @@ export const officerRoutes = new Elysia({ prefix: "/api/officers" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       await db.delete(officers).where(eq(officers.id, params.id));
       return { success: true, message: "Perangkat pertandingan berhasil dihapus", id: params.id };

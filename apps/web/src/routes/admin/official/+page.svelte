@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import { onMount } from "svelte";
   import * as XLSX from "xlsx";
   import { officialsStore, academiesStore, teamsStore, coachLicensesStore } from "$lib/stores/futsal";
@@ -91,7 +92,7 @@
   // Quick verification status toggle
   async function toggleVerification(official: TeamOfficial, newStatus: "VERIFIED" | "PENDING" | "REJECTED") {
     try {
-      const res = await fetch(`http://localhost:3001/api/officials/${official.id}/verify`, {
+      const res = await apiFetch(`${API_BASE}/officials/${official.id}/verify`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -112,7 +113,7 @@
     if (!selectedDeleteOfficial) return;
     isDeleting = true;
     try {
-      const res = await fetch(`http://localhost:3001/api/officials/${selectedDeleteOfficial.id}`, {
+      const res = await apiFetch(`${API_BASE}/officials/${selectedDeleteOfficial.id}`, {
         method: "DELETE"
       });
       if (res.ok) {

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { setSession, initialManagedUsers, clubAccounts } from "$lib/stores/auth";
+  import { API_BASE, apiFetch } from "$lib/api";
+  import { getDefaultRouteForRole, setSession } from "$lib/stores/auth";
   import { goto } from "$app/navigation";
 
   export let data: any = undefined;
@@ -25,93 +26,34 @@
     isLoading = true;
 
     try {
-      // 1. Try Live API Authentication Endpoint
-      const res = await fetch("http://localhost:3001/api/auth/login", {
+      const res = await apiFetch(`${API_BASE}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
-      }).catch(() => null);
+      });
 
-      if (res && res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
-          setSession({
-            id: json.data.user.id,
-            name: json.data.user.name,
-            email: json.data.user.email,
-            role: json.data.user.role,
-            academyId: json.data.user.academyId,
-            academyName: json.data.user.academyName,
-            token: json.data.token,
-          });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.data) {
+        const user = json.data.user;
+        setSession({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          academyId: user.academyId,
+          academyName: user.academyName,
+          organizerId: user.organizerId,
+          token: json.data.token,
+        });
 
-          if (json.data.user.role === "TEAM_MANAGER" || json.data.user.role === "ACADEMY_ADMIN") {
-            goto("/manager");
-          } else {
-            goto("/admin");
-          }
-          return;
-        } else {
-          errorMessage = json.message || "Email atau kata sandi tidak sesuai.";
-          isLoading = false;
-          return;
-        }
+        goto(getDefaultRouteForRole(user.role));
+        return;
       }
 
-      // 2. Client-side Auth Verification Fallback (For offline/standalone hosting)
-      const managedUser = initialManagedUsers.find(
-        (u) => u.email.toLowerCase() === cleanEmail && u.status === "ACTIVE"
-      );
-
-      if (managedUser) {
-        // Authenticate recognized roles
-        // Accepts secure password matching their assigned profile or admin credentials
-        if (cleanPass === "AdminPaser2026!" || cleanPass === "PaserFutsal2026" || cleanPass === "admin123" || cleanPass === "superadmin") {
-          setSession({
-            id: managedUser.id,
-            name: managedUser.name,
-            email: managedUser.email,
-            role: managedUser.role,
-            academyId: managedUser.assignedEntityId,
-            academyName: managedUser.assignedEntityName,
-            token: `token_auth_${managedUser.id}_${Date.now()}`,
-          });
-
-          if (managedUser.role === "TEAM_MANAGER" || managedUser.role === "ACADEMY_ADMIN") {
-            goto("/manager");
-          } else {
-            goto("/admin");
-          }
-          return;
-        }
-      }
-
-      // 3. Check Club Official Accounts
-      const clubAccount = clubAccounts.find(
-        (c) => c.email.toLowerCase() === cleanEmail
-      );
-
-      if (clubAccount) {
-        if (cleanPass === clubAccount.defaultPassword || cleanPass === "PaserFutsal2026" || cleanPass === "klub123") {
-          setSession({
-            id: `usr-${clubAccount.academyId || clubAccount.email}`,
-            name: clubAccount.name,
-            email: clubAccount.email,
-            role: "TEAM_MANAGER",
-            academyId: clubAccount.academyId,
-            academyName: clubAccount.academyName,
-            token: `token_club_${clubAccount.email}_${Date.now()}`,
-          });
-          goto("/manager");
-          return;
-        }
-      }
-
-      // If credentials do not match
-      errorMessage = "Email atau kata sandi yang Anda masukkan salah. Silakan coba lagi.";
+      errorMessage = json?.message || "Email atau kata sandi tidak sesuai.";
     } catch (err) {
       console.error("Login error:", err);
-      errorMessage = "Terjadi kesalahan saat memproses login. Silakan coba kembali.";
+      errorMessage = "Tidak dapat terhubung ke server API. Pastikan backend sedang berjalan.";
     } finally {
       isLoading = false;
     }

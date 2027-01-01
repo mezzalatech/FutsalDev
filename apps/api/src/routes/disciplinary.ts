@@ -1,9 +1,12 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db } from "../db";
-import { disciplinaryActions, players, teams } from "../db/schema";
+import { disciplinaryActions, players } from "../db/schema";
 import { eq, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     try {
       const records = await db
@@ -37,7 +40,10 @@ export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const insertId = body.id || crypto.randomUUID();
         const newRecord = {
@@ -81,7 +87,10 @@ export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const updateData: any = {};
         if (body.banStatus !== undefined) updateData.banStatus = body.banStatus;
@@ -108,7 +117,10 @@ export const disciplinaryRoutes = new Elysia({ prefix: "/api/disciplinary" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+    if ("error" in auth) return auth.error;
+
     try {
       await db.delete(disciplinaryActions).where(eq(disciplinaryActions.id, params.id));
       return { success: true, message: "Catatan disiplin berhasil dihapus", id: params.id };

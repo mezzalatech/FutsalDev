@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_ORIGIN } from "$lib/api";
   import LogoSelectorModal from "./LogoSelectorModal.svelte";
 
   export let value = "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80";
@@ -30,7 +31,7 @@
 
     <div class="flex-1 min-w-0">
       <div class="text-xs font-bold text-white truncate">
-        {value.startsWith("data:") ? "Berkas Logo Kustom (Lokal)" : value.replace("http://localhost:3001/uploads/", "")}
+        {value.startsWith("data:") ? "Berkas Logo Kustom (Lokal)" : value.replace(`${API_ORIGIN}/uploads/`, "")}
       </div>
       <div class="text-[10px] text-teal-300/60">Klik tombol di samping untuk upload file baru</div>
     </div>

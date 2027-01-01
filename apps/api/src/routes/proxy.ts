@@ -1,10 +1,13 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { existsSync, mkdirSync } from "fs";
-import { join } from "path";
+import { basename, join } from "path";
+import { getJwtSecret, getPublicApiOrigin, getUploadsDir, requireRole } from "../middleware/auth";
 
-const CACHE_DIR = join(process.cwd(), "public", "uploads", "cache");
-if (!existsSync(CACHE_DIR)) {
-  mkdirSync(CACHE_DIR, { recursive: true });
+function getCacheDir(): string {
+  const dir = join(getUploadsDir(), "cache");
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 // Fallback transparent SVG placeholder in case remote image fails
@@ -21,6 +24,7 @@ function extractDriveId(url: string): string | null {
 }
 
 export const proxyRoutes = new Elysia({ prefix: "/api/proxy" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get(
     "/image",
     async ({ query, set }) => {
@@ -33,10 +37,20 @@ export const proxyRoutes = new Elysia({ prefix: "/api/proxy" })
 
       const decodedUrl = decodeURIComponent(rawUrl).trim();
 
-      // If it's already a local URL, just pass through or redirect
-      if (decodedUrl.startsWith("http://localhost:3001/uploads/")) {
-        const fileName = decodedUrl.replace("http://localhost:3001/uploads/", "");
-        const filePath = join(process.cwd(), "public", "uploads", fileName);
+      // If it's already a local upload URL, serve safely with basename to prevent path traversal
+      let uploadFileName: string | null = null;
+      try {
+        const parsed = new URL(decodedUrl);
+        if (parsed.pathname.startsWith("/uploads/")) {
+          uploadFileName = basename(parsed.pathname.slice("/uploads/".length));
+        }
+      } catch {
+        if (decodedUrl.startsWith("/uploads/")) {
+          uploadFileName = basename(decodedUrl.slice("/uploads/".length));
+        }
+      }
+      if (uploadFileName) {
+        const filePath = join(getUploadsDir(), uploadFileName);
         if (existsSync(filePath)) {
           set.headers["access-control-allow-origin"] = "*";
           set.headers["cross-origin-resource-policy"] = "cross-origin";
@@ -45,6 +59,7 @@ export const proxyRoutes = new Elysia({ prefix: "/api/proxy" })
       }
 
       // Generate a cache filename from the URL
+      const CACHE_DIR = getCacheDir();
       const hash = Buffer.from(decodedUrl).toString("base64url").substring(0, 48);
       const cachePath = join(CACHE_DIR, `cached-${hash}.bin`);
       const metaPath = join(CACHE_DIR, `cached-${hash}.meta`);
@@ -129,7 +144,10 @@ export const proxyRoutes = new Elysia({ prefix: "/api/proxy" })
   )
   .post(
     "/import-url",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, request, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR", "ACADEMY_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       const { url } = body;
       if (!url) {
         set.status = 400;
@@ -146,7 +164,7 @@ export const proxyRoutes = new Elysia({ prefix: "/api/proxy" })
         candidateUrls.push(url);
       }
 
-      const uploadDir = join(process.cwd(), "public", "uploads");
+      const uploadDir = getUploadsDir();
       if (!existsSync(uploadDir)) {
         mkdirSync(uploadDir, { recursive: true });
       }
@@ -175,7 +193,7 @@ export const proxyRoutes = new Elysia({ prefix: "/api/proxy" })
               await Bun.write(filePath, buffer);
               return {
                 success: true,
-                fileUrl: `http://localhost:3001/uploads/${fileName}`,
+                fileUrl: `${getPublicApiOrigin(request)}/uploads/${fileName}`,
                 fileName,
               };
             }

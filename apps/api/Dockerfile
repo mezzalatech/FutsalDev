@@ -16,9 +16,6 @@ COPY apps/web/src/lib/types.ts ./apps/web/src/lib/types.ts
 
 WORKDIR /app/apps/api
 
-# Ensure DB is ready
-RUN bun run src/db/seed.ts
-
 EXPOSE 3001
 
-CMD ["bun", "run", "src/index.ts"]
+CMD ["sh", "-c", "bun run src/db/seed.ts --if-empty && bun run src/index.ts"]

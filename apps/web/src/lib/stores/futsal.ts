@@ -1,7 +1,7 @@
 import { writable, get, derived } from "svelte/store";
 import type { Match, StandingRow, Player, Academy, Article, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, PlayerTransfer, PointSystemRule, Organizer, CompetitionMember } from "../types";
 import { mockMatches, mockStandings, mockPlayers, mockAcademies, mockArticles, mockTeams, mockCompetitions, mockVenues } from "../mock-data";
-import { updateMatchScoreApi, verifyPlayerApi, createCompetitionApi, updateCompetitionApi, deleteCompetitionApi, createMatchEventApi, fetchOrganizers } from "../api";
+import { updateMatchScoreApi, verifyPlayerApi, createCompetitionApi, updateCompetitionApi, deleteCompetitionApi, createMatchEventApi, createOrganizerApi, updateOrganizerApi, deleteOrganizerApi, createVenueApi, updateVenueApi, deleteVenueApi } from "../api";
 
 export const defaultAgeCategories: MasterAgeCategory[] = [
   { id: 'cat-u8', code: 'U8', name: 'Kategori U-8 (Grassroots)', minAge: 6, maxAge: 8, birthYearMin: 2018, birthYearMax: 2020, description: 'Festival Futsal Usia Dini / Pengenalan Grassroots', isActive: true, sortOrder: 1 },
@@ -124,52 +124,32 @@ export const transfersStore = writable<PlayerTransfer[]>(initialMockTransfers);
 
 export function createOrganizer(org: Organizer) {
   organizersStore.update(list => [org, ...list]);
-  fetch("http://localhost:3001/api/organizers", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(org),
-  }).catch(err => console.warn("Offline organizer API mode:", err));
+  createOrganizerApi(org).catch(err => console.warn("Offline organizer API mode:", err));
 }
 
 export function updateOrganizer(org: Organizer) {
   organizersStore.update(list => list.map(o => o.id === org.id ? org : o));
-  fetch(`http://localhost:3001/api/organizers/${org.id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(org),
-  }).catch(err => console.warn("Offline organizer API mode:", err));
+  updateOrganizerApi(org.id, org).catch(err => console.warn("Offline organizer API mode:", err));
 }
 
 export function deleteOrganizer(orgId: string) {
   organizersStore.update(list => list.filter(o => o.id !== orgId));
-  fetch(`http://localhost:3001/api/organizers/${orgId}`, {
-    method: "DELETE",
-  }).catch(err => console.warn("Offline organizer API mode:", err));
+  deleteOrganizerApi(orgId).catch(err => console.warn("Offline organizer API mode:", err));
 }
 
 export function createVenue(venue: Venue) {
   venuesStore.update(list => [venue, ...list]);
-  fetch("http://localhost:3001/api/venues", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(venue),
-  }).catch(err => console.warn("Offline venue API mode:", err));
+  createVenueApi(venue).catch(err => console.warn("Offline venue API mode:", err));
 }
 
 export function updateVenue(venue: Venue) {
   venuesStore.update(list => list.map(v => v.id === venue.id ? venue : v));
-  fetch(`http://localhost:3001/api/venues/${venue.id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(venue),
-  }).catch(err => console.warn("Offline venue API mode:", err));
+  updateVenueApi(venue.id, venue).catch(err => console.warn("Offline venue API mode:", err));
 }
 
 export function deleteVenue(venueId: string) {
   venuesStore.update(list => list.filter(v => v.id !== venueId));
-  fetch(`http://localhost:3001/api/venues/${venueId}`, {
-    method: "DELETE",
-  }).catch(err => console.warn("Offline venue API mode:", err));
+  deleteVenueApi(venueId).catch(err => console.warn("Offline venue API mode:", err));
 }
 
 

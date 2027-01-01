@@ -1,8 +1,11 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, venues } from "../db";
 import { eq, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const venueRoutes = new Elysia({ prefix: "/api/venues" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     try {
       const list = await db.query.venues.findMany({
@@ -89,7 +92,10 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const insertId = body.id || crypto.randomUUID();
         const incomingPitches = Array.isArray(body.pitches) ? body.pitches : [];
@@ -167,7 +173,10 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
   )
   .put(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const existing = await db.query.venues.findFirst({
           where: eq(venues.id, params.id),
@@ -249,7 +258,10 @@ export const venueRoutes = new Elysia({ prefix: "/api/venues" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       const item = await db.query.venues.findFirst({
         where: eq(venues.id, params.id),

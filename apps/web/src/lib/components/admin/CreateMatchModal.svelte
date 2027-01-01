@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import { matchesStore, teamsStore, competitionsStore, venuesStore } from "../../stores/futsal";
   import type { Match, Team, Competition } from "../../types";
 
@@ -368,7 +369,7 @@
 
     // 2. Persist to Backend API
     try {
-      await fetch("http://localhost:3001/api/matches", {
+      await apiFetch(`${API_BASE}/matches`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

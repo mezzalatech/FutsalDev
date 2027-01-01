@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import { playersStore, academiesStore, teamsStore } from "../../stores/futsal";
   import type { Player, AgeCategory, Team } from "../../types";
   import { validatePlayerAge } from "../../age-validator";
@@ -66,7 +67,7 @@
           headCoach: selectedAcademy?.ownerName || "Head Coach",
           coachLicense: "Lisensi Level 1 Nasional",
         };
-        const teamRes = await fetch(`http://localhost:3001/api/academies/${selectedAcademyId}/teams`, {
+        const teamRes = await apiFetch(`${API_BASE}/academies/${selectedAcademyId}/teams`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(newTeamPayload),
@@ -93,7 +94,7 @@
 
     // Persist to Backend API
     try {
-      const res = await fetch("http://localhost:3001/api/players", {
+      const res = await apiFetch(`${API_BASE}/players`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

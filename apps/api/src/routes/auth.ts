@@ -2,23 +2,31 @@ import { Elysia, t } from "elysia";
 import { jwt } from "@elysiajs/jwt";
 import { db, users, academies } from "../db";
 import { eq } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const authRoutes = new Elysia({ prefix: "/api/auth" })
   .use(
     jwt({
       name: "jwt",
-      secret: process.env.JWT_SECRET || "futsal_secret_key_2026",
+      secret: getJwtSecret(),
     })
   )
   .post(
     "/login",
     async ({ body, jwt, set }) => {
-      const { email, password } = body;
+      const email = body.email.trim().toLowerCase();
+      const { password } = body;
       const user = await db.query.users.findFirst({
         where: eq(users.email, email),
       });
 
-      if (!user || user.passwordHash !== password) {
+      if (!user || user.status === "INACTIVE") {
+        set.status = 401;
+        return { success: false, message: "Email atau kata sandi tidak sesuai" };
+      }
+
+      const validPassword = await Bun.password.verify(password, user.passwordHash);
+      if (!validPassword) {
         set.status = 401;
         return { success: false, message: "Email atau kata sandi tidak sesuai" };
       }
@@ -38,6 +46,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
         role: user.role,
         academyId: user.academyId,
         academyName,
+        organizerId: user.organizerId,
       });
 
       return {
@@ -52,6 +61,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             role: user.role,
             academyId: user.academyId,
             academyName,
+            organizerId: user.organizerId,
           },
         },
       };
@@ -66,8 +76,9 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
   .post(
     "/register",
     async ({ body, jwt, set }) => {
+      const email = body.email.trim().toLowerCase();
       const existing = await db.query.users.findFirst({
-        where: eq(users.email, body.email),
+        where: eq(users.email, email),
       });
 
       if (existing) {
@@ -75,14 +86,19 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
         return { success: false, message: "Email sudah terdaftar" };
       }
 
+      if (!body.password || body.password.length < 6) {
+        set.status = 400;
+        return { success: false, message: "Kata sandi minimal 6 karakter" };
+      }
+
       // 1. Create Academy
-      const slug = body.academyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const slug = body.academyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Date.now().toString().slice(-4);
       const newAcademy = await db.insert(academies).values({
         name: body.academyName,
         slug,
         ownerName: body.name,
         phone: body.phone,
-        email: body.email,
+        email,
         address: body.city,
         city: body.city,
         province: body.province,
@@ -90,13 +106,16 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
         isVerified: false,
       }).returning();
 
-      // 2. Create User Manager
+      // 2. Create User Manager with hashed password
+      const passwordHash = await Bun.password.hash(body.password);
       const newUser = await db.insert(users).values({
         name: body.name,
-        email: body.email,
-        passwordHash: body.password,
+        email,
+        passwordHash,
         role: "ACADEMY_ADMIN",
         academyId: newAcademy[0].id,
+        phone: body.phone,
+        status: "ACTIVE",
       }).returning();
 
       const token = await jwt.sign({
@@ -106,6 +125,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
         role: newUser[0].role,
         academyId: newAcademy[0].id,
         academyName: newAcademy[0].name,
+        organizerId: null,
       });
 
       set.status = 201;
@@ -121,6 +141,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             role: newUser[0].role,
             academyId: newAcademy[0].id,
             academyName: newAcademy[0].name,
+            organizerId: null,
           },
         },
       };
@@ -152,7 +173,10 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
     }
     return { success: true, user: payload };
   })
-  .get("/club-accounts", async () => {
+  .get("/club-accounts", async ({ headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     const clubUsers = await db.query.users.findMany({
       where: eq(users.role, "ACADEMY_ADMIN"),
     });
@@ -170,7 +194,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
         academyName: acad?.name || u.name,
         logoUrl: acad?.logoUrl,
         city: acad?.city,
-        defaultPassword: "klub123",
+        status: u.status,
       };
     });
 

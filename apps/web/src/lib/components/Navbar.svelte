@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { authStore, logoutUser, demoAccounts } from "../stores/auth";
+  import { authStore, logoutUser } from "../stores/auth";
   import GlobalSearchModal from "./GlobalSearchModal.svelte";
   export let currentPath = "/";
   let mobileMenuOpen = false;
@@ -105,7 +105,7 @@
               <div>
                 <div class="text-xs font-bold text-white leading-tight truncate max-w-[120px]">{$authStore.name}</div>
                 <div class="text-[9px] text-brand-300 font-semibold uppercase">
-                  {$authStore.role === 'SUPERADMIN' ? '👑 Super Admin' : $authStore.role === 'OPERATOR' ? '⚡ Operator Wasit' : '🏫 Manajer Tim'}
+                  {$authStore.role === 'SUPERADMIN' ? '👑 Super Admin' : $authStore.role === 'ORGANIZER_ADMIN' ? '🎪 Event Organizer' : $authStore.role === 'OPERATOR' ? '⚡ Operator Wasit' : '🏫 Manajer Tim'}
                 </div>
               </div>
               <svg class="w-3.5 h-3.5 text-teal-300/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>

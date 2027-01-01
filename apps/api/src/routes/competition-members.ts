@@ -1,8 +1,11 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, competitionMembers, users, competitions } from "../db";
 import { eq, and, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const competitionMemberRoutes = new Elysia({ prefix: "/api/competition-members" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   // GET ALL MEMBERS FOR A COMPETITION
   .get("/competition/:competitionId", async ({ params }) => {
     const list = await db.query.competitionMembers.findMany({
@@ -46,7 +49,10 @@ export const competitionMemberRoutes = new Elysia({ prefix: "/api/competition-me
   // ASSIGN MEMBER / OPERATOR TO COMPETITION
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       // Check if already assigned
       const existing = await db.query.competitionMembers.findFirst({
         where: and(
@@ -95,7 +101,10 @@ export const competitionMemberRoutes = new Elysia({ prefix: "/api/competition-me
   )
 
   // REMOVE MEMBER / REVOKE ACCESS
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       await db.delete(competitionMembers).where(eq(competitionMembers.id, params.id));
       return { success: true, message: "Hak akses panitia berhasil dicabut" };

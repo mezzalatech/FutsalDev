@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
-import { drizzle } from "drizzle-orm/bun-sqlite";
-import * as schema from "./schema";
+import { existsSync, mkdirSync } from "fs";
+import { dirname } from "path";
+import { resolveDbPath } from "./index";
 import { 
   mockAcademies, 
   mockTeams, 
@@ -11,13 +12,20 @@ import {
   mockVenues 
 } from "../../../web/src/lib/mock-data";
 
-const sqlite = new Database("dev.sqlite");
+const dbPath = resolveDbPath();
+const dbDir = dirname(dbPath);
+if (!existsSync(dbDir)) {
+  mkdirSync(dbDir, { recursive: true });
+}
+const sqlite = new Database(dbPath);
 
 // Enable foreign keys
 sqlite.run("PRAGMA foreign_keys = OFF;");
 
 // Safe column migrations for existing SQLite tables
 try { sqlite.run("ALTER TABLE users ADD COLUMN organizer_id TEXT;"); } catch {}
+try { sqlite.run("ALTER TABLE users ADD COLUMN phone TEXT;"); } catch {}
+try { sqlite.run("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE';"); } catch {}
 try { sqlite.run("ALTER TABLE competitions ADD COLUMN organizer_id TEXT;"); } catch {}
 try { sqlite.run("ALTER TABLE competitions ADD COLUMN competition_type TEXT DEFAULT 'AAFI_LEAGUE';"); } catch {}
 try { sqlite.run("ALTER TABLE competitions ADD COLUMN is_official_aafi INTEGER DEFAULT 1;"); } catch {}
@@ -32,6 +40,8 @@ sqlite.run(`
     role TEXT NOT NULL DEFAULT 'ACADEMY_ADMIN',
     academy_id TEXT,
     organizer_id TEXT,
+    phone TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
@@ -204,37 +214,135 @@ sqlite.run(`
     status TEXT DEFAULT 'AKTIF' NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS officers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    license TEXT NOT NULL,
+    gender TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    assigned_matches_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS disciplinary_actions (
+    id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    match_id TEXT REFERENCES matches(id),
+    card_type TEXT NOT NULL,
+    minute INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    ban_matches_count INTEGER NOT NULL DEFAULT 0,
+    ban_status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS age_categories (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    min_age INTEGER,
+    max_age INTEGER,
+    birth_year_min INTEGER,
+    birth_year_max INTEGER,
+    description TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS coach_licenses (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    issuing_organization TEXT NOT NULL DEFAULT 'PSSI / FFI',
+    level_grade TEXT,
+    description TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS team_officials (
+    id TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL REFERENCES teams(id),
+    academy_id TEXT REFERENCES academies(id),
+    full_name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    nik TEXT,
+    phone TEXT,
+    email TEXT,
+    license TEXT DEFAULT 'Lisensi Level 1 Nasional',
+    photo_url TEXT,
+    document_drive_url TEXT,
+    verification_status TEXT NOT NULL DEFAULT 'APPROVED',
+    verification_notes TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS player_transfers (
+    id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    origin_academy_id TEXT NOT NULL,
+    origin_academy_name TEXT NOT NULL,
+    target_academy_id TEXT NOT NULL,
+    target_academy_name TEXT NOT NULL,
+    document_drive_url TEXT NOT NULL,
+    transfer_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
 `);
 
-console.log("✅ Database tables verified/created successfully.");
+console.log(`✅ Database tables verified/created successfully at ${dbPath}`);
 
 async function seed() {
+  if (process.argv.includes("--if-empty")) {
+    const existing = sqlite.query("SELECT COUNT(*) as count FROM users;").get() as { count: number } | null;
+    if (existing && existing.count > 0) {
+      console.log(`ℹ️ Database already seeded (${existing.count} users). Skipping seed due to --if-empty.`);
+      return;
+    }
+  }
+
   console.log("🌱 Seeding official Paser Futsal dataset...");
 
-  // 1. Users
+  // 1. Users (all passwords securely hashed with Bun.password)
   sqlite.run("DELETE FROM users;");
   const insertUser = sqlite.prepare(`
-    INSERT INTO users (id, name, email, password_hash, role, academy_id, organizer_id) 
-    VALUES ($id, $name, $email, $password_hash, $role, $academy_id, $organizer_id)
+    INSERT INTO users (id, name, email, password_hash, role, academy_id, organizer_id, phone, status) 
+    VALUES ($id, $name, $email, $password_hash, $role, $academy_id, $organizer_id, $phone, $status)
   `);
-  
-  [
-    { id: 'usr-1', name: 'Super Admin Paser Futsal Dev', email: 'admin@paserfutsal.dev', password_hash: 'admin123', role: 'SUPERADMIN', academy_id: null, organizer_id: null },
-    { id: 'usr-2', name: 'Operator GOR Sadurengas', email: 'operator@paserfutsal.dev', password_hash: 'operator123', role: 'OPERATOR', academy_id: null, organizer_id: 'org-aafi-paser' },
-    { id: 'usr-3', name: 'Manager TPFA Academy', email: 'tpfa@paser.dev', password_hash: 'tpfa123', role: 'ACADEMY_ADMIN', academy_id: 'acad-tpfa', organizer_id: null },
-    { id: 'usr-4', name: 'Manager Gajah Mada', email: 'gajahmada@paser.dev', password_hash: 'gm123', role: 'ACADEMY_ADMIN', academy_id: 'acad-gm', organizer_id: null },
-    { id: 'usr-5', name: 'Manager AMYM', email: 'amym@paser.dev', password_hash: 'amym123', role: 'ACADEMY_ADMIN', academy_id: 'acad-amym', organizer_id: null },
-    { id: 'usr-6', name: 'Ketua Panitia Piala Bupati Open', email: 'eo.bupati@paser.dev', password_hash: 'eo123', role: 'ORGANIZER_ADMIN', academy_id: null, organizer_id: 'org-bupati-cup' },
-    { id: 'usr-7', name: 'Operator Lapangan Turnamen Open', email: 'operator.open@paser.dev', password_hash: 'op123', role: 'OPERATOR', academy_id: null, organizer_id: 'org-bupati-cup' },
-  ].forEach(u => insertUser.run({
-    $id: u.id,
-    $name: u.name,
-    $email: u.email,
-    $password_hash: u.password_hash,
-    $role: u.role,
-    $academy_id: u.academy_id,
-    $organizer_id: u.organizer_id
-  }));
+
+  const superadminPassword = process.env.SUPERADMIN_PASSWORD || "AdminPaser2026!";
+  const seedUsers = [
+    { id: 'usr-1', name: 'Super Admin Paser Futsal Dev', email: 'admin@paserfutsal.dev', password: superadminPassword, role: 'SUPERADMIN', academy_id: null, organizer_id: null, phone: '0853-5055-4113' },
+    { id: 'usr-2', name: 'Operator GOR Sadurengas', email: 'operator@paserfutsal.dev', password: process.env.SEED_OPERATOR_PASSWORD || 'operator123', role: 'OPERATOR', academy_id: null, organizer_id: 'org-aafi-paser', phone: '0821-9876-5432' },
+    { id: 'usr-3', name: 'Manager TPFA Academy', email: 'tpfa@paser.dev', password: process.env.SEED_CLUB_PASSWORD || 'tpfa123', role: 'ACADEMY_ADMIN', academy_id: 'acad-tpfa', organizer_id: null, phone: '0813-1122-3344' },
+    { id: 'usr-4', name: 'Manager Gajah Mada', email: 'gajahmada@paser.dev', password: process.env.SEED_CLUB_PASSWORD || 'gm123', role: 'ACADEMY_ADMIN', academy_id: 'acad-gm', organizer_id: null, phone: '0813-5566-7788' },
+    { id: 'usr-5', name: 'Manager AMYM', email: 'amym@paser.dev', password: process.env.SEED_CLUB_PASSWORD || 'amym123', role: 'ACADEMY_ADMIN', academy_id: 'acad-amym', organizer_id: null, phone: '0812-9911-2233' },
+    { id: 'usr-6', name: 'Ketua Panitia Piala Bupati Open', email: 'eo.bupati@paser.dev', password: process.env.SEED_EO_PASSWORD || 'eo123', role: 'ORGANIZER_ADMIN', academy_id: null, organizer_id: 'org-bupati-cup', phone: '0812-3456-7890' },
+    { id: 'usr-7', name: 'Operator Lapangan Turnamen Open', email: 'operator.open@paser.dev', password: process.env.SEED_OPERATOR_PASSWORD || 'op123', role: 'OPERATOR', academy_id: null, organizer_id: 'org-bupati-cup', phone: '0812-4455-6677' },
+  ];
+
+  for (const u of seedUsers) {
+    const passwordHash = await Bun.password.hash(u.password);
+    insertUser.run({
+      $id: u.id,
+      $name: u.name,
+      $email: u.email,
+      $password_hash: passwordHash,
+      $role: u.role,
+      $academy_id: u.academy_id,
+      $organizer_id: u.organizer_id,
+      $phone: u.phone,
+      $status: 'ACTIVE',
+    });
+  }
 
   // 1.1 Organizers (Event Organizers / Asosiasi)
   sqlite.run("DELETE FROM organizers;");
@@ -516,8 +624,33 @@ async function seed() {
     });
   });
 
+  // 9. Player Transfers (sample mutasi atlet if empty)
+  const existingTransfers = sqlite.query("SELECT COUNT(*) as count FROM player_transfers;").get() as { count: number } | null;
+  if (!existingTransfers || existingTransfers.count === 0) {
+    const firstPlayer = mockPlayers[0];
+    if (firstPlayer && mockAcademies.length >= 2) {
+      const insertTransfer = sqlite.prepare(`
+        INSERT INTO player_transfers (id, player_id, origin_academy_id, origin_academy_name, target_academy_id, target_academy_name, document_drive_url, transfer_date, status, notes)
+        VALUES ($id, $player_id, $origin_academy_id, $origin_academy_name, $target_academy_id, $target_academy_name, $document_drive_url, $transfer_date, $status, $notes)
+      `);
+      insertTransfer.run({
+        $id: "trf-seed-1",
+        $player_id: firstPlayer.id,
+        $origin_academy_id: mockAcademies[1].id,
+        $origin_academy_name: mockAcademies[1].name,
+        $target_academy_id: mockAcademies[0].id,
+        $target_academy_name: mockAcademies[0].name,
+        $document_drive_url: "https://drive.google.com/drive/folders/sample-surat-mutasi",
+        $transfer_date: "2026-09-10",
+        $status: "APPROVED",
+        $notes: "Surat pelepasan dan rekomendasi orang tua lengkap & disahkan.",
+      });
+    }
+  }
+
   sqlite.run("PRAGMA foreign_keys = ON;");
   console.log(`🏆 Seeding completed successfully!`);
+  console.log(`- Super Admin: admin@paserfutsal.dev (password from SUPERADMIN_PASSWORD env or default)`);
   console.log(`- Academies: ${mockAcademies.length}`);
   console.log(`- Teams: ${mockTeams.length}`);
   console.log(`- Competitions: ${mockCompetitions.length}`);
@@ -525,4 +658,7 @@ async function seed() {
   console.log(`- Players: ${mockPlayers.length}`);
 }
 
-seed().catch(console.error);
+seed().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

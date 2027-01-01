@@ -1,8 +1,11 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, articles } from "../db";
 import { eq, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const articleRoutes = new Elysia({ prefix: "/api/articles" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     const list = await db.query.articles.findMany({
       orderBy: [desc(articles.createdAt)],
@@ -21,7 +24,10 @@ export const articleRoutes = new Elysia({ prefix: "/api/articles" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       const baseSlug = body.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       const slug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
       const created = await db.insert(articles).values({
@@ -51,7 +57,10 @@ export const articleRoutes = new Elysia({ prefix: "/api/articles" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       const updated = await db
         .update(articles)
         .set(body)
@@ -71,7 +80,10 @@ export const articleRoutes = new Elysia({ prefix: "/api/articles" })
       }),
     }
   )
-  .delete("/:id", async ({ params }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     await db.delete(articles).where(eq(articles.id, params.id));
     return { success: true, message: "Berita berhasil dihapus" };
   });

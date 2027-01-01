@@ -1,6 +1,8 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, competitions, matches, matchEvents, standings } from "../db";
-import { eq, desc, or, inArray } from "drizzle-orm";
+import { eq, desc, inArray } from "drizzle-orm";
+import { getJwtSecret, requireRole, canAccessCompetition } from "../middleware/auth";
 
 function parseCompetition(c: any) {
   let enrolledTeamIds: string[] = [];
@@ -72,6 +74,7 @@ function parseCompetition(c: any) {
 }
 
 export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     const list = await db.query.competitions.findMany({
       orderBy: [desc(competitions.createdAt)],
@@ -90,7 +93,10 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       const enrolledTeamIdsStr = Array.isArray(body.enrolledTeamIds)
         ? JSON.stringify(body.enrolledTeamIds)
         : (typeof body.enrolledTeamIds === "string" ? body.enrolledTeamIds : "[]");
@@ -154,7 +160,16 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
+      const allowed = await canAccessCompetition(auth.user, params.id);
+      if (!allowed) {
+        set.status = 403;
+        return { success: false, message: "Forbidden: Anda tidak memiliki akses ke kompetisi ini" };
+      }
+
       const existing = await db.query.competitions.findFirst({
         where: eq(competitions.id, params.id),
       });
@@ -221,7 +236,16 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
+    const allowed = await canAccessCompetition(auth.user, params.id);
+    if (!allowed) {
+      set.status = 403;
+      return { success: false, message: "Forbidden: Anda tidak memiliki akses ke kompetisi ini" };
+    }
+
     const existing = await db.query.competitions.findFirst({
       where: eq(competitions.id, params.id),
     });
@@ -231,12 +255,9 @@ export const competitionRoutes = new Elysia({ prefix: "/api/competitions" })
     }
 
     try {
-      // 1. Find all matches belonging to this competition (by ID or Title)
+      // 1. Find all matches belonging to this competition
       const relatedMatches = await db.query.matches.findMany({
-        where: or(
-          eq(matches.competitionId, params.id),
-          eq(matches.competitionTitle, existing.title)
-        )
+        where: eq(matches.competitionId, params.id),
       });
 
       const relatedMatchIds = relatedMatches.map(m => m.id);

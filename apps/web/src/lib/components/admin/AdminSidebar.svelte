@@ -39,7 +39,7 @@
       </div>
 
       <!-- 1. Dashboard (Superadmin & EO) -->
-      {#if activeRole === 'SUPERADMIN' || activeRole === 'EO'}
+      {#if activeRole === 'SUPERADMIN' || activeRole === 'ORGANIZER_ADMIN'}
         <a 
           href="/admin" 
           class="flex items-center justify-between px-3.5 py-2.5 rounded-xl transition duration-150 {currentPath === '/admin' ? 'bg-gradient-to-r from-brand-600 to-brand-400 text-navy-950 font-black shadow-lg shadow-brand-500/25' : 'text-teal-200/70 hover:text-white hover:bg-brand-500/10'}"
@@ -64,7 +64,7 @@
       </a>
 
       <!-- 3. Portal Manajer Tim (Input DSP Mobile/Tablet) -->
-      {#if activeRole === 'SUPERADMIN' || activeRole === 'TEAM_MANAGER' || activeRole === 'ACADEMY_ADMIN'}
+      {#if activeRole === 'SUPERADMIN' || activeRole === 'ACADEMY_ADMIN'}
         <a 
           href="/manager" 
           class="flex items-center justify-between px-3.5 py-2.5 rounded-xl transition duration-150 {currentPath.includes('/manager') ? 'bg-gradient-to-r from-brand-600 to-brand-400 text-navy-950 font-black shadow-lg shadow-brand-500/25' : 'text-teal-200/70 hover:text-white hover:bg-brand-500/10'}"
@@ -118,7 +118,7 @@
       {/if}
 
       <!-- KOMPETISI & EVENT -->
-      {#if activeRole === 'SUPERADMIN' || activeRole === 'EO'}
+      {#if activeRole === 'SUPERADMIN' || activeRole === 'ORGANIZER_ADMIN'}
         <div class="px-3 pt-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-teal-400/50">
           Turnamen & Event
         </div>

@@ -111,19 +111,28 @@ Futsal Dev/
 
 ## 4. Skema Database & Relasi
 
-Sistem menggunakan **11 tabel utama** yang didefinisikan secara type-safe di `apps/api/src/db/schema.ts`:
+Sistem menggunakan **18 tabel utama** yang didefinisikan secara type-safe di `apps/api/src/db/schema.ts`:
 
-1. **`users`**: Data akun pengguna, password hash, dan role (`SUPERADMIN`, `OPERATOR`, `ACADEMY_ADMIN`).
-2. **`academies`**: Data legalitas klub/akademi, kontak owner, kota, logo, dan status verifikasi asosiasi.
-3. **`teams`**: Kategori usia tim dalam akademi (`U10`, `U12`, `U14`, `U16`, `U18`, `SENIOR`) dan nama pelatih kepala berlisensi.
-4. **`players`**: Profil atlet, tanggal lahir, nomor punggung, posisi (`GK`, `ANCHOR`, `FLANK`, `PIVOT`), URL berkas dokumen (Akte, KK, NISN), dan status verifikasi (`PENDING`, `APPROVED`, `REJECTED`).
-5. **`competitions`**: Format liga/piala (`LEAGUE`, `KNOCKOUT`, `GROUP_AND_KNOCKOUT`), musim, dan status kompetisi.
-6. **`matches`**: Jadwal pertandingan, venue, grup, pekan, skor kandang/tandang, status (`SCHEDULED`, `LIVE`, `FT`), dan menit berjalan.
-7. **`match_events`**: Pencatat detail gol, kartu kuning, kartu merah, dan gol bunuh diri beserta menit terjadinya.
-8. **`standings`**: Tabel klasemen liga terhitung otomatis (Main, Menang, Seri, Kalah, GM, GK, SG, Poin).
-9. **`articles`**: CMS Berita, pengumuman, dan materi edukasi futsal.
-10. **`officers`**: Data perangkat pertandingan (Wasit 1, Wasit 2, Match Commissioner, Referee Assessor, Media Officer) dan nomor lisensi resmi.
-11. **`disciplinary_actions`**: Rekap sanksi akumulasi kartu dan status larangan bertanding (*Bans*).
+1. **`users`**: Data akun pengguna, password hash (`Bun.password`), `phone`, `status`, dan role kanonik (`SUPERADMIN`, `ORGANIZER_ADMIN`, `OPERATOR`, `ACADEMY_ADMIN`).
+2. **`organizers`**: Data Event Organizer (EO) & penyelenggara turnamen (Multi-EO).
+3. **`academies`**: Data legalitas klub/akademi, kontak owner, kota, logo, dan status verifikasi asosiasi.
+4. **`teams`**: Kategori usia tim dalam akademi (`U10`, `U12`, `U14`, `U16`, `U18`, `SENIOR`) dan nama pelatih kepala berlisensi.
+5. **`players`**: Profil atlet, tanggal lahir, nomor punggung, posisi (`GK`, `ANCHOR`, `FLANK`, `PIVOT`), URL berkas dokumen (Akte, KK, NISN), dan status verifikasi (`PENDING`, `APPROVED`, `REJECTED`).
+6. **`competitions`**: Format liga/piala (`LEAGUE_SINGLE_ROUND`, `GROUP_KNOCKOUT`, dll.), musim, kepemilikan `organizer_id`, dan status kompetisi.
+7. **`competition_members`**: Delegasi hak akses panitia per turnamen (`ORGANIZER_ADMIN`, `MATCH_OPERATOR`, `REFEREE`, `VIEWER`) dengan opsi `expires_at`.
+8. **`matches`**: Jadwal pertandingan, venue, grup, pekan, skor kandang/tandang, status (`SCHEDULED`, `LIVE`, `FT`), DSP tim A/B, dan menit berjalan.
+9. **`match_events`**: Pencatat detail gol, kartu kuning, kartu merah, dan gol bunuh diri beserta menit terjadinya.
+10. **`standings`**: Tabel klasemen liga terhitung otomatis per `(competition_id, team_id)`.
+11. **`articles`**: CMS Berita, pengumuman, dan materi edukasi futsal.
+12. **`officers`**: Data perangkat pertandingan (Wasit 1, Wasit 2, Match Commissioner, Referee Assessor, Media Officer) dan nomor lisensi resmi.
+13. **`disciplinary_actions`**: Rekap sanksi akumulasi kartu dan status larangan bertanding (*Bans*).
+14. **`age_categories`**: Master data kategori usia dinamis & batas tahun kelahiran.
+15. **`coach_licenses`**: Master data lisensi kepelatihan futsal (Nasional / AFC).
+16. **`team_officials`**: Data official & staf tim (Manajer, Pelatih, Medis, Kitman).
+17. **`venues`**: Database venue lapangan, dimensi, permukaan, dan daftar lapangan.
+18. **`player_transfers`**: Pengajuan dan riwayat persetujuan mutasi atlet antar akademi.
+
+> **Akun Super Admin default (seed awal):** `admin@paserfutsal.dev` (kata sandi dari env `SUPERADMIN_PASSWORD`, default lokal `AdminPaser2026!`). Semua route mutasi API wajib menyertakan header `Authorization: Bearer <JWT>`.
 
 ---
 

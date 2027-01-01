@@ -7,6 +7,8 @@
   import AthletixNav from "$lib/components/public/AthletixNav.svelte";
   import AthletixFooter from "$lib/components/public/AthletixFooter.svelte";
   import { 
+    API_BASE,
+    apiOfflineStore,
     fetchAcademies, 
     fetchTeams, 
     fetchPlayers, 
@@ -17,7 +19,8 @@
     fetchAgeCategories,
     fetchCoachLicenses,
     fetchOfficials,
-    fetchVenues
+    fetchVenues,
+    fetchTransfers
   } from "$lib/api";
   import { 
     academiesStore, 
@@ -30,7 +33,8 @@
     ageCategoriesStore,
     coachLicensesStore,
     officialsStore,
-    venuesStore
+    venuesStore,
+    transfersStore
   } from "$lib/stores/futsal";
 
   export let data: any = undefined;
@@ -61,7 +65,7 @@
   onMount(async () => {
     // 1. Initial Data Fetch & Hydration
     try {
-      const [academies, teams, players, matches, standings, articles, competitions, ageCats, coachLics, officials, venues] = await Promise.all([
+      const [academies, teams, players, matches, standings, articles, competitions, ageCats, coachLics, officials, venues, transfers] = await Promise.all([
         fetchAcademies(),
         fetchTeams(),
         fetchPlayers(),
@@ -73,6 +77,7 @@
         fetchCoachLicenses(),
         fetchOfficials(),
         fetchVenues(),
+        fetchTransfers(),
       ]);
       if (academies) academiesStore.set(academies);
       if (teams) teamsStore.set(teams);
@@ -85,13 +90,14 @@
       if (coachLics) coachLicensesStore.set(coachLics);
       if (officials) officialsStore.set(officials);
       if (venues) venuesStore.set(venues);
+      if (transfers) transfersStore.set(transfers);
     } catch (err) {
       console.warn("Hydration fallback:", err);
     }
 
     // 2. Real-time Live SSE Stream
     try {
-      eventSource = new EventSource("http://localhost:3001/api/matches/live-stream");
+      eventSource = new EventSource(`${API_BASE}/matches/live-stream`);
       eventSource.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
@@ -181,6 +187,12 @@
 <svelte:head>
   <title>Athletix – Events & Competitions</title>
 </svelte:head>
+
+{#if $apiOfflineStore}
+  <div class="print:hidden bg-amber-500 text-navy-950 text-xs font-bold text-center px-4 py-2 sticky top-0 z-[10000]">
+    Backend API tidak dapat dihubungi — menampilkan mode pratinjau lokal. Perubahan tidak tersimpan ke server sampai koneksi pulih.
+  </div>
+{/if}
 
 {#if !isAdminRoute}
   <!-- Public Athletix Modern Webflow Shell -->

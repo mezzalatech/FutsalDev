@@ -1,19 +1,22 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { goto } from "$app/navigation";
-  import { authStore } from "$lib/stores/auth";
+  import { page } from "$app/stores";
+  import { browser } from "$app/environment";
+  import { authStore, getDefaultRouteForRole, hasPermission } from "$lib/stores/auth";
 
   export let data: any = undefined;
   export let params: any = undefined;
 
-  onMount(() => {
+  $: if (browser) {
     if (!$authStore) {
       goto("/login");
+    } else if (!hasPermission($authStore.role, $page.url.pathname)) {
+      goto(getDefaultRouteForRole($authStore.role));
     }
-  });
+  }
 </script>
 
-{#if $authStore}
+{#if $authStore && hasPermission($authStore.role, $page.url.pathname)}
   <slot />
 {:else}
   <div class="flex items-center justify-center min-h-[60vh]">

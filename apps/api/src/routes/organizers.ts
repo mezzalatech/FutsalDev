@@ -1,8 +1,11 @@
 import { Elysia, t } from "elysia";
-import { db, organizers, competitions, users } from "../db";
+import { jwt } from "@elysiajs/jwt";
+import { db, organizers, competitions } from "../db";
 import { eq, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const organizerRoutes = new Elysia({ prefix: "/api/organizers" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   // GET ALL ORGANIZERS
   .get("/", async () => {
     const list = await db.query.organizers.findMany({
@@ -40,7 +43,10 @@ export const organizerRoutes = new Elysia({ prefix: "/api/organizers" })
   // CREATE ORGANIZER
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       const slug = body.slug || body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
       const newOrg = {
@@ -82,7 +88,10 @@ export const organizerRoutes = new Elysia({ prefix: "/api/organizers" })
   // UPDATE ORGANIZER
   .put(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         await db.update(organizers)
           .set({
@@ -120,7 +129,10 @@ export const organizerRoutes = new Elysia({ prefix: "/api/organizers" })
   )
 
   // DELETE ORGANIZER
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       await db.delete(organizers).where(eq(organizers.id, params.id));
       return { success: true, message: "Penyelenggara berhasil dihapus" };

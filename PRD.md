@@ -144,13 +144,18 @@ graph TD
 
 ---
 
-## 5. 🗄️ Model Data & Arsitektur Database (11 Tabel Relasional)
+## 5. 🗄️ Model Data & Arsitektur Database (18 Tabel Relasional)
 
 ```mermaid
 erDiagram
+    ORGANIZERS ||--o{ COMPETITIONS : hosts
+    USERS ||--o{ COMPETITION_MEMBERS : assigned
+    COMPETITIONS ||--o{ COMPETITION_MEMBERS : scopes
     USERS ||--o{ ACADEMIES : manages
     ACADEMIES ||--|{ TEAMS : owns
     TEAMS ||--|{ PLAYERS : registers
+    TEAMS ||--o{ TEAM_OFFICIALS : employs
+    PLAYERS ||--o{ PLAYER_TRANSFERS : requests
     COMPETITIONS ||--|{ MATCHES : schedules
     COMPETITIONS ||--|{ STANDINGS : computes
     MATCHES ||--o{ MATCH_EVENTS : records
@@ -158,17 +163,24 @@ erDiagram
     OFFICERS ||--o{ MATCHES : officiates
 ```
 
-1. **`users`**: Akun pengguna, otentikasi, dan role hak akses.
-2. **`academies`**: Profil klub, kota domisili, nomor kontak, logo, dan status keanggotaan.
-3. **`teams`**: Kategori kelompok umur (`U10`, `U12`, `U14`, `U16`, `U18`, `SENIOR`) dan pelatih kepala.
-4. **`players`**: Profil atlet, tanggal lahir, posisi (`GK`, `ANCHOR`, `FLANK`, `PIVOT`), status verifikasi berkas (Akte/KK/NISN).
-5. **`competitions`**: Data turnamen, format kompetisi (`LEAGUE`, `KNOCKOUT`, `GROUP_AND_KNOCKOUT`), dan musim.
-6. **`matches`**: Detail jadwal, venue lapangan, skor kandang/tandang, status (`SCHEDULED`, `LIVE`, `FT`), dan menit laga.
-7. **`match_events`**: Pencatat detail gol, assist, kartu pelanggaran, dan gol bunuh diri.
-8. **`standings`**: Rekapitulasi klasemen grup (M, M, S, K, GM, GK, SG, Pts).
-9. **`articles`**: CMS Pengumuman resmi, artikel edukasi, dan regulasi kompetisi.
-10. **`officers`**: Data perangkat pertandingan (Wasit 1, Wasit 2, Match Comm, Assessor) dan lisensi.
-11. **`disciplinary_actions`**: Rekapitulasi kartu kuning/merah dan sanksi larangan bertanding.
+1. **`users`**: Akun pengguna dengan password ter-hash (`Bun.password`), `phone`, `status`, dan 4 role kanonik (`SUPERADMIN`, `ORGANIZER_ADMIN`, `OPERATOR`, `ACADEMY_ADMIN`).
+2. **`organizers`**: Data Event Organizer (EO) untuk dukungan Multi-EO.
+3. **`academies`**: Profil klub, kota domisili, nomor kontak, logo, dan status keanggotaan.
+4. **`teams`**: Kategori kelompok umur dan pelatih kepala.
+5. **`players`**: Profil atlet, tanggal lahir, posisi, dan status verifikasi berkas.
+6. **`competitions`**: Data turnamen, format, kepemilikan EO, dan sistem poin.
+7. **`competition_members`**: Delegasi akses panitia per turnamen.
+8. **`matches`**: Detail jadwal, venue lapangan, skor, status, DSP tim A/B, dan menit laga.
+9. **`match_events`**: Pencatat detail gol, assist, kartu, dan gol bunuh diri.
+10. **`standings`**: Rekapitulasi klasemen terisolasi per `(competition_id, team_id)`.
+11. **`articles`**: CMS Pengumuman resmi, artikel edukasi, dan regulasi.
+12. **`officers`**: Data perangkat pertandingan (Wasit, Match Comm, Assessor).
+13. **`disciplinary_actions`**: Rekapitulasi kartu dan sanksi larangan bertanding.
+14. **`age_categories`**: Master kategori usia dinamis.
+15. **`coach_licenses`**: Master lisensi kepelatihan.
+16. **`team_officials`**: Data official & staf tim.
+17. **`venues`**: Data venue dan spesifikasi lapangan.
+18. **`player_transfers`**: Pengajuan & persetujuan mutasi atlet antar akademi.
 
 ---
 

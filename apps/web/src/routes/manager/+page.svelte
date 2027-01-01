@@ -4,8 +4,8 @@
   import PlayerIdCardModal from "$lib/components/admin/PlayerIdCardModal.svelte";
   import MatchDspSubmissionModal from "$lib/components/manager/MatchDspSubmissionModal.svelte";
   import LogoSelectorModal from "$lib/components/LogoSelectorModal.svelte";
+  import { API_BASE, apiFetch, createTransferApi } from "$lib/api";
   import { authStore } from "$lib/stores/auth";
-  import { currentUserStore } from "$lib/stores/rbac";
   import { 
     playersStore, 
     academiesStore, 
@@ -37,11 +37,9 @@
   let showLogoModal = false;
   let selectedAcademyId = "";
 
-  $: isSuperAdmin = $currentUserStore?.role === "superadmin" || $currentUserStore?.role === "eo" || $currentUserStore?.role === "match_comm" || $authStore?.role === "SUPERADMIN" || $authStore?.role === "OPERATOR";
+  $: isSuperAdmin = $authStore?.role === "SUPERADMIN" || $authStore?.role === "ORGANIZER_ADMIN" || $authStore?.role === "OPERATOR";
 
   $: currentAcademy = (selectedAcademyId ? $academiesStore.find(a => a.id === selectedAcademyId) : null)
-    || ($currentUserStore?.assignedAcademyId ? $academiesStore.find(a => a.id === $currentUserStore.assignedAcademyId) : null)
-    || ($currentUserStore?.assignedTeamName ? $academiesStore.find(a => a.name.toLowerCase().includes($currentUserStore.assignedTeamName!.toLowerCase())) : null)
     || ($authStore?.academyId ? $academiesStore.find(a => a.id === $authStore.academyId) : null)
     || ($authStore?.academyName ? $academiesStore.find(a => a.name.toLowerCase().includes($authStore.academyName!.toLowerCase())) : null)
     || $academiesStore.find(a => a.name.includes("TPFA"))
@@ -116,7 +114,7 @@
     if (currentAcademy) {
       academiesStore.update(list => list.map(a => a.id === currentAcademy.id ? { ...a, logoUrl: newUrl } : a));
       teamsStore.update(list => list.map(t => t.academyId === currentAcademy.id ? { ...t, logoUrl: newUrl } : t));
-      fetch(`http://localhost:3001/api/academies/${currentAcademy.id}`, {
+      apiFetch(`${API_BASE}/academies/${currentAcademy.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logoUrl: newUrl }),
@@ -215,7 +213,7 @@
     newDriveUrl = "";
 
     try {
-      await fetch("http://localhost:3001/api/players", {
+      await apiFetch(`${API_BASE}/players`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newPlayer),
@@ -225,7 +223,7 @@
     }
   }
 
-  function handleRequestTransfer() {
+  async function handleRequestTransfer() {
     transferError = "";
     if (!selectedTransferPlayer) {
       transferError = "Silakan pilih atlet yang akan ditransfer.";
@@ -237,25 +235,24 @@
       return;
     }
 
-    const newTransfer: PlayerTransfer = {
-      id: "trf-" + Date.now(),
+    const payload = {
       playerId: selectedTransferPlayer.id,
-      playerName: selectedTransferPlayer.fullName,
-      playerPhoto: selectedTransferPlayer.photoUrl,
-      jerseyNumber: selectedTransferPlayer.jerseyNumber,
-      position: selectedTransferPlayer.position,
-      birthDate: selectedTransferPlayer.birthDate,
       originAcademyId: originAcademy.id,
       originAcademyName: originAcademy.name,
       targetAcademyId: currentAcademy?.id || "acad-dest",
       targetAcademyName: currentAcademy?.name || "TPFA",
       documentDriveUrl: transferDriveUrl.trim(),
       transferDate: new Date().toISOString().split("T")[0],
-      status: "PENDING",
-      notes: transferNotes.trim() || "Pengajuan transfer atlet resmi via Portal Manajer."
+      notes: transferNotes.trim() || "Pengajuan transfer atlet resmi via Portal Manajer.",
     };
 
-    transfersStore.update(list => [newTransfer, ...list]);
+    const res = await createTransferApi(payload);
+    if (!res.success || !res.data) {
+      transferError = res.message || "Gagal mengirim pengajuan mutasi ke server.";
+      return;
+    }
+
+    transfersStore.update(list => [res.data!, ...list]);
     transferSuccess = true;
     transferDriveUrl = "";
     transferNotes = "";

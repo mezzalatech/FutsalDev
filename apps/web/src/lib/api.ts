@@ -1,9 +1,57 @@
-import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, Organizer, CompetitionMember } from "./types";
+import { writable } from "svelte/store";
+import { env } from "$env/dynamic/public";
+import { normalizeApiUrls } from "./api-config";
+import type { Academy, Match, StandingRow, TopScorer, Article, Player, Team, Competition, MasterAgeCategory, MasterCoachLicense, TeamOfficial, Venue, Organizer, CompetitionMember, PlayerTransfer } from "./types";
 import { mockMatches, mockStandings, mockTopScorers, mockArticles, mockAcademies, mockPlayers, mockTeams, mockCompetitions, mockVenues } from "./mock-data";
 
-const API_BASE = (typeof import.meta !== "undefined" && (import.meta as any).env?.PUBLIC_API_URL) 
-  ? (import.meta as any).env.PUBLIC_API_URL 
-  : "http://localhost:3001/api";
+const urls = normalizeApiUrls(env.PUBLIC_API_URL);
+export const API_ORIGIN = urls.origin;
+export const API_BASE = urls.base;
+
+export const apiOfflineStore = writable<boolean>(false);
+
+export function getAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem("pfd_auth_session");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.token) {
+          headers["Authorization"] = `Bearer ${parsed.token}`;
+        }
+      }
+    } catch {
+      // ignore invalid session JSON
+    }
+  }
+  return headers;
+}
+
+export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const existingHeaders: Record<string, string> = {};
+  if (init?.headers) {
+    if (init.headers instanceof Headers) {
+      init.headers.forEach((value, key) => { existingHeaders[key] = value; });
+    } else if (Array.isArray(init.headers)) {
+      for (const [key, value] of init.headers) existingHeaders[key] = value;
+    } else {
+      Object.assign(existingHeaders, init.headers);
+    }
+  }
+
+  try {
+    const res = await globalThis.fetch(input, {
+      ...init,
+      headers: getAuthHeaders(existingHeaders),
+    });
+    apiOfflineStore.set(false);
+    return res;
+  } catch (err) {
+    apiOfflineStore.set(true);
+    throw err;
+  }
+}
 
 function getDeletedMatchIds(): string[] {
   if (typeof localStorage !== "undefined") {
@@ -19,16 +67,11 @@ function getDeletedMatchIds(): string[] {
 export async function fetchMatches(): Promise<Match[]> {
   const deletedIds = getDeletedMatchIds();
   try {
-    const res = await fetch(`${API_BASE}/matches`);
+    const res = await apiFetch(`${API_BASE}/matches`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) {
-      if (json.data.length > 0) {
-        return json.data.filter((m: Match) => !deletedIds.includes(m.id));
-      }
-      // If DB has 0 matches, check if user also deleted mock matches
-      const filteredMocks = mockMatches.filter(m => !deletedIds.includes(m.id));
-      return deletedIds.length > 0 ? filteredMocks : [];
+      return json.data.filter((m: Match) => !deletedIds.includes(m.id));
     }
     return mockMatches.filter(m => !deletedIds.includes(m.id));
   } catch {
@@ -38,7 +81,7 @@ export async function fetchMatches(): Promise<Match[]> {
 
 export async function createMatchApi(matchData: any): Promise<Match | null> {
   try {
-    const res = await fetch(`${API_BASE}/matches`, {
+    const res = await apiFetch(`${API_BASE}/matches`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(matchData),
@@ -54,7 +97,7 @@ export async function createMatchApi(matchData: any): Promise<Match | null> {
 
 export async function updateMatchApi(id: string, matchData: any): Promise<Match | null> {
   try {
-    const res = await fetch(`${API_BASE}/matches/${id}`, {
+    const res = await apiFetch(`${API_BASE}/matches/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(matchData),
@@ -80,7 +123,7 @@ export async function deleteMatchApi(id: string): Promise<boolean> {
   }
 
   try {
-    const res = await fetch(`${API_BASE}/matches/${id}`, {
+    const res = await apiFetch(`${API_BASE}/matches/${id}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -92,7 +135,7 @@ export async function deleteMatchApi(id: string): Promise<boolean> {
 
 export async function submitMatchDspApi(matchId: string, teamSide: "teamA" | "teamB", dsp: any, reportDetails?: any): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/matches/${matchId}/dsp`, {
+    const res = await apiFetch(`${API_BASE}/matches/${matchId}/dsp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ teamSide, dsp, reportDetails }),
@@ -106,7 +149,7 @@ export async function submitMatchDspApi(matchId: string, teamSide: "teamA" | "te
 
 export async function fetchMatchDspApi(matchId: string): Promise<any | null> {
   try {
-    const res = await fetch(`${API_BASE}/matches/${matchId}/dsp`);
+    const res = await apiFetch(`${API_BASE}/matches/${matchId}/dsp`);
     if (!res.ok) return null;
     const json = await res.json();
     return json.success ? json.data : null;
@@ -117,7 +160,7 @@ export async function fetchMatchDspApi(matchId: string): Promise<any | null> {
 
 export async function fetchClubAccountsApi(): Promise<any[]> {
   try {
-    const res = await fetch(`${API_BASE}/auth/club-accounts`);
+    const res = await apiFetch(`${API_BASE}/auth/club-accounts`);
     if (!res.ok) return [];
     const json = await res.json();
     return json.success && Array.isArray(json.data) ? json.data : [];
@@ -132,7 +175,7 @@ export async function fetchStandings(params?: { competitionId?: string; ageCateg
     if (params?.competitionId) searchParams.set("competitionId", params.competitionId);
     if (params?.ageCategory) searchParams.set("ageCategory", params.ageCategory);
     const qs = searchParams.toString() ? `?${searchParams.toString()}` : "";
-    const res = await fetch(`${API_BASE}/standings${qs}`);
+    const res = await apiFetch(`${API_BASE}/standings${qs}`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -160,7 +203,7 @@ export async function fetchFullStandings(params?: { competitionId?: string; ageC
     if (params?.competitionId) searchParams.set("competitionId", params.competitionId);
     if (params?.ageCategory) searchParams.set("ageCategory", params.ageCategory);
     const qs = searchParams.toString() ? `?${searchParams.toString()}` : "";
-    const res = await fetch(`${API_BASE}/standings${qs}`);
+    const res = await apiFetch(`${API_BASE}/standings${qs}`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success) {
@@ -196,7 +239,7 @@ export async function fetchFullStandings(params?: { competitionId?: string; ageC
 
 export async function fetchAcademies(): Promise<Academy[]> {
   try {
-    const res = await fetch(`${API_BASE}/academies`);
+    const res = await apiFetch(`${API_BASE}/academies`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -208,7 +251,7 @@ export async function fetchAcademies(): Promise<Academy[]> {
 
 export async function createAcademyApi(academy: Partial<Academy>): Promise<Academy | null> {
   try {
-    const res = await fetch(`${API_BASE}/academies`, {
+    const res = await apiFetch(`${API_BASE}/academies`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(academy),
@@ -224,7 +267,7 @@ export async function createAcademyApi(academy: Partial<Academy>): Promise<Acade
 
 export async function updateAcademyApi(id: string, updates: Partial<Academy>): Promise<Academy | null> {
   try {
-    const res = await fetch(`${API_BASE}/academies/${id}`, {
+    const res = await apiFetch(`${API_BASE}/academies/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -240,7 +283,7 @@ export async function updateAcademyApi(id: string, updates: Partial<Academy>): P
 
 export async function deleteAcademyApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/academies/${id}`, {
+    const res = await apiFetch(`${API_BASE}/academies/${id}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -252,7 +295,7 @@ export async function deleteAcademyApi(id: string): Promise<boolean> {
 
 export async function fetchTeams(): Promise<Team[]> {
   try {
-    const res = await fetch(`${API_BASE}/academies/teams/all`);
+    const res = await apiFetch(`${API_BASE}/academies/teams/all`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -264,7 +307,7 @@ export async function fetchTeams(): Promise<Team[]> {
 
 export async function createTeamApi(academyId: string, team: Partial<Team>): Promise<Team | null> {
   try {
-    const res = await fetch(`${API_BASE}/academies/${academyId}/teams`, {
+    const res = await apiFetch(`${API_BASE}/academies/${academyId}/teams`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(team),
@@ -280,7 +323,7 @@ export async function createTeamApi(academyId: string, team: Partial<Team>): Pro
 
 export async function updateTeamApi(teamId: string, updates: Partial<Team>): Promise<Team | null> {
   try {
-    const res = await fetch(`${API_BASE}/academies/teams/${teamId}`, {
+    const res = await apiFetch(`${API_BASE}/academies/teams/${teamId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -296,7 +339,7 @@ export async function updateTeamApi(teamId: string, updates: Partial<Team>): Pro
 
 export async function deleteTeamApi(teamId: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/academies/teams/${teamId}`, {
+    const res = await apiFetch(`${API_BASE}/academies/teams/${teamId}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -308,7 +351,7 @@ export async function deleteTeamApi(teamId: string): Promise<boolean> {
 
 export async function fetchCompetitions(): Promise<Competition[]> {
   try {
-    const res = await fetch(`${API_BASE}/competitions`);
+    const res = await apiFetch(`${API_BASE}/competitions`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -320,7 +363,7 @@ export async function fetchCompetitions(): Promise<Competition[]> {
 
 export async function createCompetitionApi(comp: Partial<Competition>): Promise<Competition | null> {
   try {
-    const res = await fetch(`${API_BASE}/competitions`, {
+    const res = await apiFetch(`${API_BASE}/competitions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(comp),
@@ -336,7 +379,7 @@ export async function createCompetitionApi(comp: Partial<Competition>): Promise<
 
 export async function updateCompetitionApi(id: string, updates: Partial<Competition>): Promise<Competition | null> {
   try {
-    const res = await fetch(`${API_BASE}/competitions/${id}`, {
+    const res = await apiFetch(`${API_BASE}/competitions/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -352,7 +395,7 @@ export async function updateCompetitionApi(id: string, updates: Partial<Competit
 
 export async function deleteCompetitionApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/competitions/${id}`, {
+    const res = await apiFetch(`${API_BASE}/competitions/${id}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -364,7 +407,7 @@ export async function deleteCompetitionApi(id: string): Promise<boolean> {
 
 export async function fetchPlayers(): Promise<Player[]> {
   try {
-    const res = await fetch(`${API_BASE}/players`);
+    const res = await apiFetch(`${API_BASE}/players`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -376,7 +419,7 @@ export async function fetchPlayers(): Promise<Player[]> {
 
 export async function createPlayerApi(playerData: Partial<Player>): Promise<Player | null> {
   try {
-    const res = await fetch(`${API_BASE}/players`, {
+    const res = await apiFetch(`${API_BASE}/players`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(playerData),
@@ -395,7 +438,7 @@ export async function createPlayerApi(playerData: Partial<Player>): Promise<Play
 
 export async function updatePlayerApi(playerId: string, updates: Partial<Player>): Promise<Player | null> {
   try {
-    const res = await fetch(`${API_BASE}/players/${playerId}`, {
+    const res = await apiFetch(`${API_BASE}/players/${playerId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -414,7 +457,7 @@ export async function updatePlayerApi(playerId: string, updates: Partial<Player>
 
 export async function deletePlayerApi(playerId: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/players/${playerId}`, {
+    const res = await apiFetch(`${API_BASE}/players/${playerId}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -426,7 +469,7 @@ export async function deletePlayerApi(playerId: string): Promise<boolean> {
 
 export async function importPlayersBulkApi(items: any[]): Promise<{ success: boolean; data?: Player[]; message?: string; updatedCount?: number; insertedCount?: number }> {
   try {
-    const res = await fetch(`${API_BASE}/players/bulk`, {
+    const res = await apiFetch(`${API_BASE}/players/bulk`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ items }),
@@ -442,7 +485,7 @@ export async function importPlayersBulkApi(items: any[]): Promise<{ success: boo
 
 export async function deduplicatePlayersApi(): Promise<{ success: boolean; message: string; deletedCount?: number; totalRemaining?: number }> {
   try {
-    const res = await fetch(`${API_BASE}/players/deduplicate`, {
+    const res = await apiFetch(`${API_BASE}/players/deduplicate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
     });
@@ -457,7 +500,7 @@ export async function deduplicatePlayersApi(): Promise<{ success: boolean; messa
 
 export async function fetchArticles(): Promise<Article[]> {
   try {
-    const res = await fetch(`${API_BASE}/articles`);
+    const res = await apiFetch(`${API_BASE}/articles`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -469,7 +512,7 @@ export async function fetchArticles(): Promise<Article[]> {
 
 export async function updateMatchScoreApi(matchId: string, homeScore: number, awayScore: number, status: string, minute: number) {
   try {
-    await fetch(`${API_BASE}/matches/${matchId}/score`, {
+    await apiFetch(`${API_BASE}/matches/${matchId}/score`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ homeScore, awayScore, status, currentMinute: minute }),
@@ -481,7 +524,7 @@ export async function updateMatchScoreApi(matchId: string, homeScore: number, aw
 
 export async function verifyPlayerApi(playerId: string, status: "APPROVED" | "REJECTED") {
   try {
-    await fetch(`${API_BASE}/players/${playerId}/verify`, {
+    await apiFetch(`${API_BASE}/players/${playerId}/verify`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ verificationStatus: status }),
@@ -493,7 +536,7 @@ export async function verifyPlayerApi(playerId: string, status: "APPROVED" | "RE
 
 export async function fetchAgeCategories(): Promise<MasterAgeCategory[]> {
   try {
-    const res = await fetch(`${API_BASE}/age-categories`);
+    const res = await apiFetch(`${API_BASE}/age-categories`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -505,7 +548,7 @@ export async function fetchAgeCategories(): Promise<MasterAgeCategory[]> {
 
 export async function createAgeCategoryApi(category: Partial<MasterAgeCategory>): Promise<MasterAgeCategory | null> {
   try {
-    const res = await fetch(`${API_BASE}/age-categories`, {
+    const res = await apiFetch(`${API_BASE}/age-categories`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(category),
@@ -521,7 +564,7 @@ export async function createAgeCategoryApi(category: Partial<MasterAgeCategory>)
 
 export async function updateAgeCategoryApi(id: string, updates: Partial<MasterAgeCategory>): Promise<MasterAgeCategory | null> {
   try {
-    const res = await fetch(`${API_BASE}/age-categories/${id}`, {
+    const res = await apiFetch(`${API_BASE}/age-categories/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -537,7 +580,7 @@ export async function updateAgeCategoryApi(id: string, updates: Partial<MasterAg
 
 export async function deleteAgeCategoryApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/age-categories/${id}`, {
+    const res = await apiFetch(`${API_BASE}/age-categories/${id}`, {
       method: "DELETE",
     });
     const json = await res.json();
@@ -551,7 +594,7 @@ export async function deleteAgeCategoryApi(id: string): Promise<boolean> {
 
 export async function fetchCoachLicenses(): Promise<MasterCoachLicense[]> {
   try {
-    const res = await fetch(`${API_BASE}/coach-licenses`);
+    const res = await apiFetch(`${API_BASE}/coach-licenses`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -563,7 +606,7 @@ export async function fetchCoachLicenses(): Promise<MasterCoachLicense[]> {
 
 export async function createCoachLicenseApi(license: Partial<MasterCoachLicense>): Promise<MasterCoachLicense | null> {
   try {
-    const res = await fetch(`${API_BASE}/coach-licenses`, {
+    const res = await apiFetch(`${API_BASE}/coach-licenses`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(license),
@@ -579,7 +622,7 @@ export async function createCoachLicenseApi(license: Partial<MasterCoachLicense>
 
 export async function updateCoachLicenseApi(id: string, updates: Partial<MasterCoachLicense>): Promise<MasterCoachLicense | null> {
   try {
-    const res = await fetch(`${API_BASE}/coach-licenses/${id}`, {
+    const res = await apiFetch(`${API_BASE}/coach-licenses/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -595,7 +638,7 @@ export async function updateCoachLicenseApi(id: string, updates: Partial<MasterC
 
 export async function deleteCoachLicenseApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/coach-licenses/${id}`, {
+    const res = await apiFetch(`${API_BASE}/coach-licenses/${id}`, {
       method: "DELETE",
     });
     const json = await res.json();
@@ -609,7 +652,7 @@ export async function deleteCoachLicenseApi(id: string): Promise<boolean> {
 
 export async function fetchOfficials(): Promise<TeamOfficial[]> {
   try {
-    const res = await fetch(`${API_BASE}/officials`);
+    const res = await apiFetch(`${API_BASE}/officials`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -621,7 +664,7 @@ export async function fetchOfficials(): Promise<TeamOfficial[]> {
 
 export async function createOfficialApi(official: Partial<TeamOfficial>): Promise<TeamOfficial | null> {
   try {
-    const res = await fetch(`${API_BASE}/officials`, {
+    const res = await apiFetch(`${API_BASE}/officials`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(official),
@@ -637,7 +680,7 @@ export async function createOfficialApi(official: Partial<TeamOfficial>): Promis
 
 export async function updateOfficialApi(id: string, updates: Partial<TeamOfficial>): Promise<TeamOfficial | null> {
   try {
-    const res = await fetch(`${API_BASE}/officials/${id}`, {
+    const res = await apiFetch(`${API_BASE}/officials/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -653,7 +696,7 @@ export async function updateOfficialApi(id: string, updates: Partial<TeamOfficia
 
 export async function deleteOfficialApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/officials/${id}`, {
+    const res = await apiFetch(`${API_BASE}/officials/${id}`, {
       method: "DELETE",
     });
     const json = await res.json();
@@ -667,7 +710,7 @@ export async function deleteOfficialApi(id: string): Promise<boolean> {
 
 export async function importOfficialsBulkApi(items: any[]): Promise<{ success: boolean; data?: TeamOfficial[]; message?: string }> {
   try {
-    const res = await fetch(`${API_BASE}/officials/bulk`, {
+    const res = await apiFetch(`${API_BASE}/officials/bulk`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ items }),
@@ -683,7 +726,7 @@ export async function importOfficialsBulkApi(items: any[]): Promise<{ success: b
 
 export async function verifyOfficialApi(id: string, status: "APPROVED" | "REJECTED" | "PENDING", notes?: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/officials/${id}/verify`, {
+    const res = await apiFetch(`${API_BASE}/officials/${id}/verify`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ verificationStatus: status, verificationNotes: notes }),
@@ -697,7 +740,7 @@ export async function verifyOfficialApi(id: string, status: "APPROVED" | "REJECT
 
 export async function fetchVenues(): Promise<Venue[]> {
   try {
-    const res = await fetch(`${API_BASE}/venues`);
+    const res = await apiFetch(`${API_BASE}/venues`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -709,7 +752,7 @@ export async function fetchVenues(): Promise<Venue[]> {
 
 export async function createVenueApi(venue: Partial<Venue>): Promise<Venue | null> {
   try {
-    const res = await fetch(`${API_BASE}/venues`, {
+    const res = await apiFetch(`${API_BASE}/venues`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(venue),
@@ -725,7 +768,7 @@ export async function createVenueApi(venue: Partial<Venue>): Promise<Venue | nul
 
 export async function updateVenueApi(id: string, updates: Partial<Venue>): Promise<Venue | null> {
   try {
-    const res = await fetch(`${API_BASE}/venues/${id}`, {
+    const res = await apiFetch(`${API_BASE}/venues/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -741,7 +784,7 @@ export async function updateVenueApi(id: string, updates: Partial<Venue>): Promi
 
 export async function deleteVenueApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/venues/${id}`, {
+    const res = await apiFetch(`${API_BASE}/venues/${id}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -753,7 +796,7 @@ export async function deleteVenueApi(id: string): Promise<boolean> {
 
 export async function fetchOfficers(): Promise<any[]> {
   try {
-    const res = await fetch(`${API_BASE}/officers`);
+    const res = await apiFetch(`${API_BASE}/officers`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -765,7 +808,7 @@ export async function fetchOfficers(): Promise<any[]> {
 
 export async function createOfficerApi(officer: any): Promise<any | null> {
   try {
-    const res = await fetch(`${API_BASE}/officers`, {
+    const res = await apiFetch(`${API_BASE}/officers`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(officer),
@@ -780,7 +823,7 @@ export async function createOfficerApi(officer: any): Promise<any | null> {
 
 export async function updateOfficerApi(id: string, updates: any): Promise<any | null> {
   try {
-    const res = await fetch(`${API_BASE}/officers/${id}`, {
+    const res = await apiFetch(`${API_BASE}/officers/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -795,7 +838,7 @@ export async function updateOfficerApi(id: string, updates: any): Promise<any | 
 
 export async function deleteOfficerApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/officers/${id}`, {
+    const res = await apiFetch(`${API_BASE}/officers/${id}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -807,7 +850,7 @@ export async function deleteOfficerApi(id: string): Promise<boolean> {
 
 export async function fetchDisciplinary(): Promise<any[]> {
   try {
-    const res = await fetch(`${API_BASE}/disciplinary`);
+    const res = await apiFetch(`${API_BASE}/disciplinary`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -819,7 +862,7 @@ export async function fetchDisciplinary(): Promise<any[]> {
 
 export async function createDisciplinaryApi(record: any): Promise<any | null> {
   try {
-    const res = await fetch(`${API_BASE}/disciplinary`, {
+    const res = await apiFetch(`${API_BASE}/disciplinary`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(record),
@@ -834,7 +877,7 @@ export async function createDisciplinaryApi(record: any): Promise<any | null> {
 
 export async function deleteDisciplinaryApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/disciplinary/${id}`, {
+    const res = await apiFetch(`${API_BASE}/disciplinary/${id}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -846,7 +889,7 @@ export async function deleteDisciplinaryApi(id: string): Promise<boolean> {
 
 export async function createMatchEventApi(matchId: string, event: { teamId: string; playerId: string; eventType: "GOAL" | "OWN_GOAL" | "YELLOW_CARD" | "RED_CARD"; minute: number }) {
   try {
-    const res = await fetch(`${API_BASE}/matches/${matchId}/events`, {
+    const res = await apiFetch(`${API_BASE}/matches/${matchId}/events`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(event),
@@ -861,7 +904,7 @@ export async function createMatchEventApi(matchId: string, event: { teamId: stri
 // ORGANIZERS API (Multi-EO)
 export async function fetchOrganizers(): Promise<Organizer[]> {
   try {
-    const res = await fetch(`${API_BASE}/organizers`);
+    const res = await apiFetch(`${API_BASE}/organizers`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -873,7 +916,7 @@ export async function fetchOrganizers(): Promise<Organizer[]> {
 
 export async function createOrganizerApi(org: Partial<Organizer>): Promise<Organizer | null> {
   try {
-    const res = await fetch(`${API_BASE}/organizers`, {
+    const res = await apiFetch(`${API_BASE}/organizers`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(org),
@@ -888,7 +931,7 @@ export async function createOrganizerApi(org: Partial<Organizer>): Promise<Organ
 
 export async function updateOrganizerApi(id: string, updates: Partial<Organizer>): Promise<Organizer | null> {
   try {
-    const res = await fetch(`${API_BASE}/organizers/${id}`, {
+    const res = await apiFetch(`${API_BASE}/organizers/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
@@ -903,7 +946,7 @@ export async function updateOrganizerApi(id: string, updates: Partial<Organizer>
 
 export async function deleteOrganizerApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/organizers/${id}`, {
+    const res = await apiFetch(`${API_BASE}/organizers/${id}`, {
       method: "DELETE",
     });
     return res.ok;
@@ -916,7 +959,7 @@ export async function deleteOrganizerApi(id: string): Promise<boolean> {
 // COMPETITION MEMBERS / DELEGATION API
 export async function fetchCompetitionMembers(competitionId: string): Promise<CompetitionMember[]> {
   try {
-    const res = await fetch(`${API_BASE}/competition-members/competition/${competitionId}`);
+    const res = await apiFetch(`${API_BASE}/competition-members/competition/${competitionId}`);
     if (!res.ok) throw new Error("API error");
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) return json.data;
@@ -928,7 +971,7 @@ export async function fetchCompetitionMembers(competitionId: string): Promise<Co
 
 export async function assignCompetitionMemberApi(member: { competitionId: string; userId: string; role?: string; expiresAt?: string }): Promise<CompetitionMember | null> {
   try {
-    const res = await fetch(`${API_BASE}/competition-members`, {
+    const res = await apiFetch(`${API_BASE}/competition-members`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(member),
@@ -943,13 +986,117 @@ export async function assignCompetitionMemberApi(member: { competitionId: string
 
 export async function removeCompetitionMemberApi(id: string): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/competition-members/${id}`, {
+    const res = await apiFetch(`${API_BASE}/competition-members/${id}`, {
       method: "DELETE",
     });
     return res.ok;
   } catch (err) {
     console.warn("removeCompetitionMemberApi failed:", err);
     return false;
+  }
+}
+
+// USERS (SUPERADMIN RBAC) API
+export async function fetchUsersApi(): Promise<{ success: boolean; data: any[]; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/users`);
+    return await res.json();
+  } catch {
+    return { success: false, data: [], message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+export async function createUserApi(user: {
+  name: string;
+  email: string;
+  password?: string;
+  role: string;
+  phone?: string;
+  academyId?: string | null;
+  organizerId?: string | null;
+  status?: "ACTIVE" | "INACTIVE";
+}): Promise<{ success: boolean; data?: any; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(user),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+export async function updateUserApi(
+  id: string,
+  updates: Record<string, any>
+): Promise<{ success: boolean; data?: any; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/users/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+export async function deleteUserApi(id: string): Promise<{ success: boolean; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/users/${id}`, {
+      method: "DELETE",
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+// PLAYER TRANSFERS API
+export async function fetchTransfers(): Promise<PlayerTransfer[]> {
+  try {
+    const res = await apiFetch(`${API_BASE}/transfers`);
+    if (!res.ok) throw new Error("API error");
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) return json.data;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createTransferApi(
+  payload: Omit<PlayerTransfer, "id" | "status" | "playerName" | "playerPhoto" | "jerseyNumber" | "position" | "birthDate">
+): Promise<{ success: boolean; data?: PlayerTransfer; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/transfers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
+  }
+}
+
+export async function updateTransferStatusApi(
+  id: string,
+  status: "PENDING" | "APPROVED" | "REJECTED",
+  notes?: string
+): Promise<{ success: boolean; data?: PlayerTransfer; message?: string }> {
+  try {
+    const res = await apiFetch(`${API_BASE}/transfers/${id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, notes }),
+    });
+    return await res.json();
+  } catch {
+    return { success: false, message: "Server API tidak dapat dihubungi" };
   }
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import { onMount } from "svelte";
   import { academiesStore, teamsStore, playersStore, ageCategoriesStore, coachLicensesStore, officialsStore, matchesStore } from "$lib/stores/futsal";
   import { fetchAcademies, fetchTeams, fetchPlayers, fetchOfficials, deleteAcademyApi, deleteTeamApi, createAcademyApi, createTeamApi } from "$lib/api";
@@ -61,7 +62,7 @@
     if (!acad) return;
     const newStatus = !acad.isVerified;
     academiesStore.update(list => list.map(a => a.id === id ? { ...a, isVerified: newStatus } : a));
-    fetch(`http://localhost:3001/api/academies/${id}/verify`, {
+    apiFetch(`${API_BASE}/academies/${id}/verify`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isVerified: newStatus }),
@@ -76,7 +77,7 @@
       academiesStore.update(list => list.map(a => a.id === acadId ? { ...a, logoUrl: newUrl } : a));
       teamsStore.update(list => list.map(t => t.academyId === acadId ? { ...t, logoUrl: newUrl } : t));
 
-      fetch(`http://localhost:3001/api/academies/${acadId}`, {
+      apiFetch(`${API_BASE}/academies/${acadId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logoUrl: newUrl }),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import { officialsStore, academiesStore, teamsStore, coachLicensesStore } from "../../stores/futsal";
   import type { TeamOfficial, OfficialRole } from "../../types";
 
@@ -54,7 +55,7 @@
         notes: notes.trim()
       };
 
-      const res = await fetch(`http://localhost:3001/api/officials/${official.id}`, {
+      const res = await apiFetch(`${API_BASE}/officials/${official.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)

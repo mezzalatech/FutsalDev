@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import LogoInput from "$lib/components/LogoInput.svelte";
   import { academiesStore, teamsStore } from "$lib/stores/futsal";
   import type { Team } from "$lib/types";
@@ -74,7 +75,7 @@
     teamsStore.update(list => [...list, ...createdTeams]);
 
     try {
-      await fetch("http://localhost:3001/api/academies/register", {
+      await apiFetch(`${API_BASE}/academies/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newAcad),

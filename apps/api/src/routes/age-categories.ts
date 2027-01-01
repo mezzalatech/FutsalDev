@@ -1,8 +1,11 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, ageCategories, teams, competitions } from "../db";
 import { eq, asc, sql } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const ageCategoryRoutes = new Elysia({ prefix: "/api/age-categories" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     try {
       const list = await db.query.ageCategories.findMany({
@@ -49,7 +52,10 @@ export const ageCategoryRoutes = new Elysia({ prefix: "/api/age-categories" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const cleanCode = body.code.toUpperCase().trim().replace(/[^A-Z0-9_-]/g, "");
         if (!cleanCode) {
@@ -107,7 +113,10 @@ export const ageCategoryRoutes = new Elysia({ prefix: "/api/age-categories" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const existing = await db.query.ageCategories.findFirst({
           where: eq(ageCategories.id, params.id),
@@ -161,7 +170,10 @@ export const ageCategoryRoutes = new Elysia({ prefix: "/api/age-categories" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       const item = await db.query.ageCategories.findFirst({
         where: eq(ageCategories.id, params.id),

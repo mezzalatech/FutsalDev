@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   import { officialsStore, academiesStore, teamsStore, coachLicensesStore } from "../../stores/futsal";
   import type { TeamOfficial, OfficialRole } from "../../types";
 
@@ -72,7 +73,7 @@
         notes: notes.trim() || (verificationStatus === "VERIFIED" ? "Disahkan oleh Superadmin." : "Menunggu verifikasi berkas SK & lisensi.")
       };
 
-      const res = await fetch("http://localhost:3001/api/officials", {
+      const res = await apiFetch(`${API_BASE}/officials`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)

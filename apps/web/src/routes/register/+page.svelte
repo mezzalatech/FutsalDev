@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { authStore } from "$lib/stores/auth";
+  import { API_BASE, apiFetch } from "$lib/api";
+  import { setSession } from "$lib/stores/auth";
   import { goto } from "$app/navigation";
   import LogoInput from "$lib/components/LogoInput.svelte";
 
@@ -15,35 +16,31 @@
   let province = "";
   let logoUrl = "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80";
   let success = false;
+  let errorMessage = "";
 
   async function handleRegister() {
+    errorMessage = "";
     try {
-      const res = await fetch("http://localhost:3001/api/auth/register", {
+      const res = await apiFetch(`${API_BASE}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password, academyName, phone, city, province, logoUrl }),
       });
-      const data = await res.json();
-      if (data.success && data.data) {
-        authStore.set(data.data.user);
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
+        setSession({
+          ...json.data.user,
+          token: json.data.token,
+        });
         success = true;
         setTimeout(() => {
           goto("/manager");
         }, 1200);
+      } else {
+        errorMessage = json.message || "Pendaftaran gagal. Periksa kembali data Anda.";
       }
     } catch {
-      // Offline fallback
-      authStore.set({
-        id: "usr-" + Date.now(),
-        name,
-        email,
-        role: "ACADEMY_ADMIN",
-        academyName,
-      });
-      success = true;
-      setTimeout(() => {
-        goto("/manager");
-      }, 1000);
+      errorMessage = "Tidak dapat terhubung ke server API. Pastikan backend sedang berjalan.";
     }
   }
 </script>
@@ -71,6 +68,11 @@
       </div>
     {:else}
       <form on:submit|preventDefault={handleRegister} class="space-y-3.5 text-xs">
+        {#if errorMessage}
+          <div class="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-semibold">
+            {errorMessage}
+          </div>
+        {/if}
         <div class="space-y-1">
           <label class="font-semibold text-teal-200">Nama Lengkap Penanggung Jawab *</label>
           <input type="text" bind:value={name} required placeholder="Contoh: Coach Hendra" class="w-full bg-navy-900 border border-brand-500/20 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-400" />

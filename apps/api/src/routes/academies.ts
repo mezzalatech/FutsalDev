@@ -1,8 +1,11 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, academies, teams, players, teamOfficials, matches, standings } from "../db";
 import { eq, desc, and, or } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const academyRoutes = new Elysia({ prefix: "/api/academies" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     const list = await db.query.academies.findMany({
       orderBy: [desc(academies.createdAt)],
@@ -47,7 +50,10 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN"]);
+      if ("error" in auth) return auth.error;
+
       const slug = body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       const newAcademy = await db.insert(academies).values({
         name: body.name,
@@ -122,7 +128,14 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
   )
   .post(
     "/:id/teams",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "ACADEMY_ADMIN"]);
+      if ("error" in auth) return auth.error;
+      if (auth.user.role === "ACADEMY_ADMIN" && auth.user.academyId !== params.id) {
+        set.status = 403;
+        return { success: false, message: "Forbidden: Anda hanya dapat mengelola akademi Anda sendiri" };
+      }
+
       const academy = await db.query.academies.findFirst({
         where: eq(academies.id, params.id),
       });
@@ -178,7 +191,14 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
       }),
     }
   )
-  .patch("/:id", async ({ params, body, set }) => {
+  .patch("/:id", async ({ params, body, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "ACADEMY_ADMIN"]);
+    if ("error" in auth) return auth.error;
+    if (auth.user.role === "ACADEMY_ADMIN" && auth.user.academyId !== params.id) {
+      set.status = 403;
+      return { success: false, message: "Forbidden: Anda hanya dapat memperbarui akademi Anda sendiri" };
+    }
+
     const existing = await db.query.academies.findFirst({
       where: eq(academies.id, params.id),
     });
@@ -217,13 +237,20 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
       isVerified: t.Optional(t.Boolean()),
     }),
   })
-  .patch("/teams/:teamId", async ({ params, body, set }) => {
+  .patch("/teams/:teamId", async ({ params, body, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "ACADEMY_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     const existing = await db.query.teams.findFirst({
       where: eq(teams.id, params.teamId),
     });
     if (!existing) {
       set.status = 404;
       return { success: false, message: "Tim tidak ditemukan" };
+    }
+    if (auth.user.role === "ACADEMY_ADMIN" && auth.user.academyId !== existing.academyId) {
+      set.status = 403;
+      return { success: false, message: "Forbidden: Anda hanya dapat memperbarui tim akademi Anda sendiri" };
     }
 
     const updated = await db
@@ -296,7 +323,10 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
       ageCategory: t.Optional(t.String()),
     }),
   })
-  .patch("/:id/verify", async ({ params, body }) => {
+  .patch("/:id/verify", async ({ params, body, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN"]);
+    if ("error" in auth) return auth.error;
+
     const updated = await db
       .update(academies)
       .set({ isVerified: body.isVerified })
@@ -308,7 +338,10 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
       isVerified: t.Boolean(),
     }),
   })
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN"]);
+    if ("error" in auth) return auth.error;
+
     // Delete teams, players, matches, and standings under this academy
     const acadTeams = await db.query.teams.findMany({
       where: eq(teams.academyId, params.id),
@@ -322,7 +355,10 @@ export const academyRoutes = new Elysia({ prefix: "/api/academies" })
     await db.delete(academies).where(eq(academies.id, params.id));
     return { success: true, message: "Akademi dan seluruh tim/pemain/jadwal terkait berhasil dihapus" };
   })
-  .delete("/teams/:teamId", async ({ params, set }) => {
+  .delete("/teams/:teamId", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN"]);
+    if ("error" in auth) return auth.error;
+
     await db.delete(players).where(eq(players.teamId, params.teamId));
     await db.delete(matches).where(or(eq(matches.homeTeamId, params.teamId), eq(matches.awayTeamId, params.teamId)));
     await db.delete(standings).where(eq(standings.teamId, params.teamId));

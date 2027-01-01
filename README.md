@@ -58,20 +58,31 @@ Futsal Dev/
 │   ├── api/                   # Backend Service (ElysiaJS + Drizzle ORM)
 │   │   ├── src/
 │   │   │   ├── index.ts       # Entrypoint Elysia Server & Swagger
+│   │   │   ├── middleware/
+│   │   │   │   └── auth.ts      # JWT auth guard, role check & upload path helper
 │   │   │   ├── db/
-│   │   │   │   ├── schema.ts  # Database Schema (11 Tabel Relasional)
-│   │   │   │   ├── index.ts   # Database client connector
-│   │   │   │   └── seed.ts    # Seeding dataset turnamen lengkap
+│   │   │   │   ├── schema.ts  # Database Schema (18 Tabel Relasional: Multi-EO, Transfers, dll.)
+│   │   │   │   ├── index.ts   # Database client connector (DATABASE_URL / DATA_DIR)
+│   │   │   │   └── seed.ts    # Seeding aman (--if-empty) dengan Bun.password hashing
 │   │   │   └── routes/
 │   │   │       ├── auth.ts
+│   │   │       ├── users.ts         # CRUD pengguna RBAC (Superadmin)
+│   │   │       ├── transfers.ts     # Pengajuan & persetujuan mutasi atlet
+│   │   │       ├── organizers.ts    # Event Organizer (Multi-EO)
+│   │   │       ├── competition-members.ts # Delegasi panitia per kompetisi
 │   │   │       ├── academies.ts
 │   │   │       ├── competitions.ts
 │   │   │       ├── matches.ts       # Live score, event logger & SSE stream
 │   │   │       ├── players.ts       # Verifikasi berkas (NISN/KK/Akte)
-│   │   │       ├── standings.ts     # Kalkulasi klasemen otomatis
+│   │   │       ├── standings.ts     # Kalkulasi klasemen otomatis per kompetisi
 │   │   │       ├── disciplinary.ts  # Rekap kartu & bans
 │   │   │       ├── officers.ts      # Perangkat pertandingan / wasit
+│   │   │       ├── officials.ts     # Official & staf tim
+│   │   │       ├── age-categories.ts # Master kategori usia
+│   │   │       ├── coach-licenses.ts # Master lisensi pelatih
+│   │   │       ├── venues.ts        # Venue & lapangan
 │   │   │       ├── articles.ts      # CMS Berita & regulasi
+│   │   │       ├── proxy.ts         # Image proxy aman
 │   │   │       └── uploads.ts       # Handler upload berkas dokumen
 │   │
 │   └── web/                   # Frontend SvelteKit (Publik + Admin Dashboard)

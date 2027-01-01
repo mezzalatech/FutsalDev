@@ -1,8 +1,11 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, teamOfficials, teams, academies } from "../db";
 import { eq, desc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 export const officialRoutes = new Elysia({ prefix: "/api/officials" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async () => {
     try {
       const list = await db.query.teamOfficials.findMany({
@@ -69,7 +72,10 @@ export const officialRoutes = new Elysia({ prefix: "/api/officials" })
   })
   .post(
     "/",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR", "ACADEMY_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const targetTeam = await db.query.teams.findFirst({
           where: eq(teams.id, body.teamId),
@@ -143,7 +149,10 @@ export const officialRoutes = new Elysia({ prefix: "/api/officials" })
   )
   .post(
     "/bulk",
-    async ({ body, set }) => {
+    async ({ body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const { items } = body;
         if (!items || !Array.isArray(items) || items.length === 0) {
@@ -253,7 +262,10 @@ export const officialRoutes = new Elysia({ prefix: "/api/officials" })
   )
   .patch(
     "/:id",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR", "ACADEMY_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const updateData: Record<string, any> = {};
         if (body.fullName !== undefined) updateData.fullName = body.fullName.trim();
@@ -328,7 +340,10 @@ export const officialRoutes = new Elysia({ prefix: "/api/officials" })
   )
   .patch(
     "/:id/verify",
-    async ({ params, body, set }) => {
+    async ({ params, body, headers, jwt, set }) => {
+      const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN"]);
+      if ("error" in auth) return auth.error;
+
       try {
         const rawStatus = (body.verificationStatus || body.status || "APPROVED").toUpperCase();
         const finalStatus = rawStatus === "VERIFIED" ? "APPROVED" : (rawStatus as "APPROVED" | "PENDING" | "REJECTED");
@@ -363,7 +378,10 @@ export const officialRoutes = new Elysia({ prefix: "/api/officials" })
       }),
     }
   )
-  .delete("/:id", async ({ params, set }) => {
+  .delete("/:id", async ({ params, headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR", "ACADEMY_ADMIN"]);
+    if ("error" in auth) return auth.error;
+
     try {
       const existing = await db.query.teamOfficials.findFirst({
         where: eq(teamOfficials.id, params.id),

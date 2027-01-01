@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { API_BASE, apiFetch } from "$lib/api";
   export let currentLogo = "https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=150&auto=format&fit=crop&q=80";
   export let title = "Ubah Logo Klub / Akademi";
   export let subtitle = "Upload file logo (PNG, JPG, SVG) atau pilih dari galeri preset lambang klub";
@@ -44,7 +45,7 @@
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = await fetch("http://localhost:3001/api/uploads/logo", {
+      const res = await apiFetch(`${API_BASE}/uploads/logo`, {
         method: "POST",
         body: formData,
       });

@@ -1,6 +1,8 @@
 import { Elysia, t } from "elysia";
+import { jwt } from "@elysiajs/jwt";
 import { db, standings, teams, academies, competitions, matches, matchEvents, players } from "../db";
-import { eq, desc, asc, inArray } from "drizzle-orm";
+import { eq, and, asc } from "drizzle-orm";
+import { getJwtSecret, requireRole } from "../middleware/auth";
 
 interface TeamComputedStats {
   position: number;
@@ -434,10 +436,10 @@ export async function computeStandingsData(targetCompetitionId?: string, targetA
 
     resultsByComp.set(comp.id, sortedList);
 
-    // Sync database standings table for persistence
+    // Sync database standings table scoped by (competitionId, teamId)
     for (const row of sortedList) {
       const existing = await db.query.standings.findFirst({
-        where: eq(standings.teamId, row.teamId),
+        where: and(eq(standings.competitionId, comp.id), eq(standings.teamId, row.teamId)),
       });
 
       const dbValues = {
@@ -538,6 +540,7 @@ export async function computeStandingsData(targetCompetitionId?: string, targetA
 }
 
 export const standingRoutes = new Elysia({ prefix: "/api/standings" })
+  .use(jwt({ name: "jwt", secret: getJwtSecret() }))
   .get("/", async ({ query }) => {
     const competitionId = query.competitionId as string | undefined;
     const ageCategory = query.ageCategory as string | undefined;
@@ -552,7 +555,10 @@ export const standingRoutes = new Elysia({ prefix: "/api/standings" })
       topScorers: result.topScorers,
     };
   })
-  .post("/recalculate", async () => {
+  .post("/recalculate", async ({ headers, jwt, set }) => {
+    const auth = await requireRole(headers, jwt, set, ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR"]);
+    if ("error" in auth) return auth.error;
+
     const result = await computeStandingsData();
     return {
       success: true,

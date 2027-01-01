@@ -10,6 +10,8 @@ export const users = sqliteTable("users", {
   role: text("role", { enum: ["SUPERADMIN", "ORGANIZER_ADMIN", "OPERATOR", "ACADEMY_ADMIN"] }).default("ACADEMY_ADMIN").notNull(),
   academyId: text("academy_id"),
   organizerId: text("organizer_id"),
+  phone: text("phone"),
+  status: text("status", { enum: ["ACTIVE", "INACTIVE"] }).default("ACTIVE").notNull(),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -274,5 +276,20 @@ export const venues = sqliteTable("venues", {
   phone: text("phone"),
   googleMapsUrl: text("google_maps_url"),
   status: text("status", { enum: ["AKTIF", "MAINTENANCE", "TIDAK_AKTIF"] }).default("AKTIF").notNull(),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// 16. PLAYER TRANSFERS / MUTASI ATLET ANTAR AKADEMI
+export const playerTransfers = sqliteTable("player_transfers", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  playerId: text("player_id").references(() => players.id).notNull(),
+  originAcademyId: text("origin_academy_id").notNull(),
+  originAcademyName: text("origin_academy_name").notNull(),
+  targetAcademyId: text("target_academy_id").notNull(),
+  targetAcademyName: text("target_academy_name").notNull(),
+  documentDriveUrl: text("document_drive_url").notNull(),
+  transferDate: text("transfer_date").notNull(),
+  status: text("status", { enum: ["PENDING", "APPROVED", "REJECTED"] }).default("PENDING").notNull(),
+  notes: text("notes"),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
