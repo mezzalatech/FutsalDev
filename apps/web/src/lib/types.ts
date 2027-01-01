@@ -211,7 +211,13 @@ export interface Match {
   matchDate: string;
   venue: string;
   groupName: string;
-  status: "SCHEDULED" | "LIVE" | "FT" | "POSTPONED" | "COMPLETED";
+  round?: string;
+  phase?: string;
+  referee1?: string;
+  referee2?: string;
+  referee3?: string;
+  timeKeeper?: string;
+  status: "SCHEDULED" | "LIVE" | "FT" | "POSTPONED" | "COMPLETED" | "FINISHED";
   currentMinute?: number;
   dspTeamA?: TeamDSP;
   dspTeamB?: TeamDSP;
@@ -222,14 +228,14 @@ export interface Match {
 export interface MatchEvent {
   id: string;
   matchId: string;
-  teamId: string;
+  teamId?: string;
   playerId?: string;
   playerName: string;
   eventType: "GOAL" | "OWN_GOAL" | "YELLOW_CARD" | "RED_CARD";
   minute: number;
 }
 
-export type CompetitionFormat = "LEAGUE_SINGLE_ROUND" | "LEAGUE_HOME_AWAY" | "GROUP_KNOCKOUT" | "KNOCKOUT";
+export type CompetitionFormat = "LEAGUE_SINGLE_ROUND" | "LEAGUE_DOUBLE_ROUND" | "LEAGUE_HOME_AWAY" | "GROUP_KNOCKOUT" | "KNOCKOUT";
 export type LeagueRoundType = "SINGLE_ROUND_NEUTRAL" | "DOUBLE_ROUND_HOME_AWAY" | "CENTRALIZED_SERIES";
 export type PointSystemRule = "STANDARD_3_1_0" | "AAFI_3_2_1_0";
 export type CompetitionStatus = "DRAFT" | "REGISTRATION_OPEN" | "ONGOING" | "COMPLETED";
@@ -237,7 +243,7 @@ export type CompetitionStatus = "DRAFT" | "REGISTRATION_OPEN" | "ONGOING" | "COM
 export interface SponsorItem {
   id: string;
   name: string;
-  category: "MAIN" | "CO_SPONSOR" | "OFFICIAL_BALL" | "HYDRATION" | "VENUE_SUPPORT" | "MEDIA_PARTNER" | "ORGANIZER";
+  category: "MAIN" | "CO_SPONSOR" | "OFFICIAL_BALL" | "HYDRATION" | "VENUE_SUPPORT" | "MEDIA_PARTNER" | "ORGANIZER" | string;
   categoryLabel?: string;
   logoUrl: string;
 }
@@ -410,7 +416,7 @@ export interface Article {
   summary: string;
   content: string;
   coverImageUrl: string;
-  category: "BERITA" | "PENGUMUMAN" | "GALERI" | "EDUKASI";
+  category: "BERITA" | "PENGUMUMAN" | "GALERI" | "EDUKASI" | "KOMPETISI" | "REGULASI" | "AKADEMI" | "MATCH_REPORT" | string;
   authorName: string;
   publishedAt: string;
   isPublished?: boolean;
