@@ -530,11 +530,11 @@ export async function seed(ifEmpty = process.argv.includes("--if-empty")) {
     VALUES ($id, $match_id, $team_id, $player_id, $event_type, $minute)
   `);
 
-  mockMatches.forEach(m => {
+  mockMatches.forEach((m: any) => {
     const homeId = m.homeTeam?.id || "t-tpfa";
     const awayId = m.awayTeam?.id || "t-gm";
     const compId = m.competitionId || "comp-paser-u16";
-    const week = parseInt((m.round || m.phase || "1").replace(/\D/g, '')) || 1;
+    const week = parseInt(String(m.round || m.phase || "1").replace(/\D/g, "")) || 1;
 
     insertMatch.run({
       $id: m.id,
@@ -555,7 +555,7 @@ export async function seed(ifEmpty = process.argv.includes("--if-empty")) {
     });
 
     if (m.events && Array.isArray(m.events)) {
-      m.events.forEach(ev => {
+      m.events.forEach((ev: any) => {
         try {
           insertEvent.run({
             $id: ev.id || `ev-${m.id}-${Math.random().toString(36).substring(7)}`,
